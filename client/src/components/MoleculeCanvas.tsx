@@ -1,6 +1,12 @@
-import { useEffect, useRef, forwardRef, useImperativeHandle } from "react";
-import SmilesDrawer from "smiles-drawer";
+import { useState, useEffect, forwardRef, useImperativeHandle } from "react";
 import { Loader2 } from "lucide-react";
+
+// TypeScript declaration for global RDKit loaded from CDN
+declare global {
+  interface Window {
+    initRDKitModule: () => Promise<any>;
+  }
+}
 
 interface MoleculeCanvasProps {
   smiles: string | null;
@@ -17,119 +23,160 @@ export interface MoleculeCanvasRef {
 
 export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>(
   ({ smiles, isLoading, error, transparentBackground, zoomLevel, onParseError }, ref) => {
-    const svgRef = useRef<HTMLDivElement>(null);
-    const drawerRef = useRef<any>(null);
+    const [rdkit, setRdkit] = useState<any>(null);
+    const [svg, setSvg] = useState<string>("");
+    const [rdkitError, setRdkitError] = useState<string | null>(null);
 
+    // Initialize RDKit module once on mount (loaded from CDN)
     useEffect(() => {
-      if (!drawerRef.current) {
-        const options = {
-          width: 800,
-          height: 600,
-          bondThickness: 0.6,
-          bondLength: 15,
-          fontSizeLarge: 5,
-          fontSizeSmall: 3,
-          padding: 20.0,
-          atomVisualization: "default",
-          explicitHydrogens: false,
-          compactDrawing: true,
-          themes: {
-            light: {
-              C: "#222",
-              O: "#e74c3c",
-              N: "#3498db",
-              F: "#27ae60",
-              CL: "#16a085",
-              BR: "#d35400",
-              I: "#8e44ad",
-              P: "#d35400",
-              S: "#f1c40f",
-              B: "#e67e22",
-              SI: "#e67e22",
-              H: "#222",
-              BACKGROUND: "#fff"
-            },
-          },
-        };
-        drawerRef.current = new SmilesDrawer.SvgDrawer(options);
-      }
+      const loadRDKit = async () => {
+        try {
+          if (!window.initRDKitModule) {
+            throw new Error("RDKit not loaded from CDN");
+          }
+          const RDKit = await window.initRDKitModule();
+          console.log("RDKit loaded successfully, version:", RDKit.version());
+          setRdkit(RDKit);
+        } catch (err) {
+          const errorMsg = err instanceof Error ? err.message : "Failed to load RDKit";
+          console.error("RDKit initialization error:", err);
+          setRdkitError(errorMsg);
+        }
+      };
+
+      // Wait a moment for CDN script to load
+      const timeout = setTimeout(loadRDKit, 100);
+      return () => clearTimeout(timeout);
     }, []);
 
+    // Render molecule when SMILES changes
     useEffect(() => {
-      const svg = svgRef.current;
-      const drawer = drawerRef.current;
-      
-      if (!smiles || !svg || !drawer) {
+      if (!rdkit || !smiles) {
+        setSvg("");
         return;
       }
 
       try {
-        SmilesDrawer.parse(
-          smiles,
-          (tree: any) => {
-            const currentSvg = svgRef.current;
-            const currentDrawer = drawerRef.current;
-            
-            if (!currentDrawer || !currentSvg) {
-              return;
-            }
-            
-            try {
-              // Clear previous content
-              currentSvg.innerHTML = '';
-              // Draw to the container div - SvgDrawer will create SVG inside it
-              currentDrawer.draw(tree, "molecule-svg", "light", false);
-            } catch (drawError) {
-              console.error("Failed to render molecular structure:", drawError);
-              if (onParseError && drawError instanceof Error) {
-                onParseError(drawError);
-              }
-            }
-          },
-          (err: Error) => {
-            console.error("Failed to parse SMILES string:", err);
-            if (onParseError) {
-              onParseError(err);
-            }
+        const mol = rdkit.get_mol(smiles);
+        
+        if (!mol || !mol.is_valid()) {
+          const err = new Error(`Invalid SMILES structure: ${smiles}`);
+          console.error(err.message);
+          if (onParseError) {
+            onParseError(err);
           }
-        );
+          mol?.delete();
+          return;
+        }
+
+        // Generate SVG with custom drawing options
+        const drawingOptions = JSON.stringify({
+          width: 800,
+          height: 600,
+          bondLineWidth: 2,
+          addStereoAnnotation: true,
+          addAtomIndices: false,
+          explicitMethyl: false,
+        });
+
+        const svgString = mol.get_svg_with_highlights(drawingOptions);
+        setSvg(svgString);
+        
+        // Clean up molecule object (important for memory management)
+        mol.delete();
       } catch (err) {
-        console.error("Unexpected error during molecule rendering:", err);
-        if (onParseError && err instanceof Error) {
-          onParseError(err);
+        const error = err instanceof Error ? err : new Error("Failed to render molecule");
+        console.error("Molecule rendering error:", error);
+        if (onParseError) {
+          onParseError(error);
         }
       }
-    }, [smiles, onParseError]);
+    }, [rdkit, smiles, onParseError]);
 
+    // Expose PNG export function via ref
     useImperativeHandle(ref, () => ({
       exportToPNG: () => {
-        const svgElement = svgRef.current?.querySelector('svg');
-        if (svgElement) {
-          // Convert SVG to canvas for PNG export
-          const canvas = document.createElement('canvas');
-          const ctx = canvas.getContext('2d');
-          const svgData = new XMLSerializer().serializeToString(svgElement);
-          const img = new Image();
+        if (!svg) {
+          console.warn("No molecule to export");
+          return;
+        }
+
+        try {
+          // Create a canvas and draw the SVG to it
+          const canvas = document.createElement("canvas");
+          const ctx = canvas.getContext("2d");
           
+          if (!ctx) {
+            console.error("Failed to get canvas context");
+            return;
+          }
+
           canvas.width = 800;
           canvas.height = 600;
-          
+
+          // Set background color
+          if (!transparentBackground) {
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          }
+
+          // Convert SVG to image
+          const img = new Image();
+          const svgBlob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+          const url = URL.createObjectURL(svgBlob);
+
           img.onload = () => {
-            ctx?.drawImage(img, 0, 0);
-            const link = document.createElement("a");
-            link.download = `molecule-${Date.now()}.png`;
-            link.href = canvas.toDataURL("image/png");
-            link.click();
+            ctx.drawImage(img, 0, 0);
+            URL.revokeObjectURL(url);
+
+            // Download as PNG
+            canvas.toBlob((blob) => {
+              if (blob) {
+                const link = document.createElement("a");
+                link.download = `molecule-${Date.now()}.png`;
+                link.href = URL.createObjectURL(blob);
+                link.click();
+                URL.revokeObjectURL(link.href);
+              }
+            }, "image/png");
           };
-          
-          img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
+
+          img.onerror = () => {
+            console.error("Failed to load SVG image");
+            URL.revokeObjectURL(url);
+          };
+
+          img.src = url;
+        } catch (err) {
+          console.error("PNG export error:", err);
         }
       },
     }));
 
+    // Show RDKit loading error
+    if (rdkitError) {
+      return (
+        <div className="relative w-full max-w-6xl mx-auto">
+          <div className="border-2 border-border rounded-xl bg-white shadow-md p-8">
+            <div className="flex items-center justify-center h-[600px]">
+              <div className="bg-destructive/10 border-l-4 border-destructive rounded-md p-6 max-w-md">
+                <h3 className="font-semibold text-destructive mb-2">
+                  Renderer Error
+                </h3>
+                <p className="text-sm text-destructive/90">
+                  Failed to initialize molecular renderer: {rdkitError}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="relative w-full max-w-6xl mx-auto">
         <div className="border-2 border-border rounded-xl bg-white shadow-md p-8">
+          {/* Loading overlay */}
           {isLoading && (
             <div
               className="absolute inset-0 bg-background/80 backdrop-blur-sm flex flex-col items-center justify-center gap-4 rounded-xl z-10"
@@ -142,6 +189,7 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
             </div>
           )}
 
+          {/* Error display */}
           {error && !isLoading && (
             <div
               className="absolute inset-0 flex items-center justify-center p-8 rounded-xl"
@@ -156,7 +204,28 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
             </div>
           )}
 
-          {!smiles && !isLoading && !error && (
+          {/* Empty state */}
+          {!smiles && !isLoading && !error && !rdkit && (
+            <div
+              className="flex items-center justify-center h-[600px]"
+              data-testid="empty-state"
+            >
+              <div className="text-center max-w-md px-6">
+                <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <Loader2 className="w-8 h-8 text-primary animate-spin" />
+                </div>
+                <h3 className="text-lg font-semibold text-foreground mb-2">
+                  Loading molecular renderer...
+                </h3>
+                <p className="text-sm text-muted-foreground">
+                  Initializing RDKit.js WebAssembly module
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Ready state (no molecule drawn yet) */}
+          {!smiles && !isLoading && !error && rdkit && (
             <div
               className="flex items-center justify-center h-[600px]"
               data-testid="empty-state"
@@ -188,13 +257,18 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
             </div>
           )}
 
-          <div
-            id="molecule-svg"
-            ref={svgRef}
-            className={`w-full h-auto transition-all duration-200 ${!smiles || isLoading || error ? "opacity-0" : "opacity-100"}`}
-            style={{ transform: `scale(${zoomLevel})`, transformOrigin: 'top center' }}
-            data-testid="molecule-svg"
-          />
+          {/* SVG molecule display */}
+          {svg && !isLoading && !error && (
+            <div
+              className="w-full flex items-center justify-center transition-all duration-200"
+              style={{ 
+                transform: `scale(${zoomLevel})`,
+                transformOrigin: 'center center'
+              }}
+              data-testid="molecule-display"
+              dangerouslySetInnerHTML={{ __html: svg }}
+            />
+          )}
         </div>
       </div>
     );

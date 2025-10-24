@@ -228,7 +228,7 @@ export default function Home() {
         <div className="container mx-auto px-4 py-8">
           <div className="max-w-6xl mx-auto text-center text-sm text-muted-foreground">
             <p>
-              Powered by SmilesDrawer and NIH NCI/CADD Chemical Identifier Resolver
+              Powered by RDKit.js and NIH NCI/CADD Chemical Identifier Resolver
             </p>
           </div>
         </div>

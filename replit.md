@@ -73,20 +73,21 @@ Preferred communication style: Simple, everyday language.
 
 ### Molecular Visualization
 
-**Library**: smiles-drawer JavaScript library
+**Library**: RDKit.js (version 2025.03.4) - WebAssembly-based molecular toolkit
 
-**Canvas Implementation**:
-- HTML5 Canvas for 2D structure rendering
-- Custom styling with scientific color scheme (element-specific colors)
-- Configurable parameters: bond thickness, font sizes, padding
-- Export functionality to PNG format
-- Zoom controls with client-side scaling
+**Implementation**:
+- Loaded from CDN (unpkg.com) for simplicity and reliability
+- SVG-based 2D structure rendering for crisp, scalable graphics
+- Element-specific color scheme for scientific accuracy
+- Configurable rendering parameters: width 800px, height 600px, bond line width
+- Export functionality: SVG to PNG conversion with transparent background option
+- Zoom controls: scale transform applied to SVG container
 
 **Design Choices**:
-- 800x600px default canvas size
-- Light theme optimized for printing and documentation
-- No explicit hydrogens displayed by default (standard chemical notation)
-- Compact drawing mode disabled for clarity
+- CDN loading avoids Vite WebAssembly configuration complexity
+- SVG rendering provides better quality than canvas at all zoom levels
+- Proper memory management with mol.delete() to prevent leaks
+- Light background optimized for scientific documentation
 
 ## External Dependencies
 

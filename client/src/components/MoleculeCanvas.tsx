@@ -17,7 +17,7 @@ export interface MoleculeCanvasRef {
 
 export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>(
   ({ smiles, isLoading, error, transparentBackground, zoomLevel, onParseError }, ref) => {
-    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const svgRef = useRef<HTMLDivElement>(null);
     const drawerRef = useRef<any>(null);
 
     useEffect(() => {
@@ -25,79 +25,104 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
         const options = {
           width: 800,
           height: 600,
-          bondThickness: 1.5,
-          fontSizeLarge: 16,
-          fontSizeSmall: 14,
-          padding: 40,
+          bondThickness: 0.6,
+          bondLength: 15,
+          fontSizeLarge: 5,
+          fontSizeSmall: 3,
+          padding: 20.0,
           atomVisualization: "default",
           explicitHydrogens: false,
-          compactDrawing: false,
+          compactDrawing: true,
           themes: {
             light: {
-              C: "#1a1a1a",
-              O: "#dc2626",
-              N: "#2563eb",
-              S: "#eab308",
-              P: "#f97316",
-              F: "#10b981",
-              Cl: "#10b981",
-              Br: "#92400e",
-              I: "#7c2d12",
-              background: "#ffffff",
+              C: "#222",
+              O: "#e74c3c",
+              N: "#3498db",
+              F: "#27ae60",
+              CL: "#16a085",
+              BR: "#d35400",
+              I: "#8e44ad",
+              P: "#d35400",
+              S: "#f1c40f",
+              B: "#e67e22",
+              SI: "#e67e22",
+              H: "#222",
+              BACKGROUND: "#fff"
             },
           },
         };
-        drawerRef.current = new SmilesDrawer.Drawer(options);
+        drawerRef.current = new SmilesDrawer.SvgDrawer(options);
       }
     }, []);
 
     useEffect(() => {
-      if (smiles && canvasRef.current && drawerRef.current) {
-        const canvas = canvasRef.current;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
+      const svg = svgRef.current;
+      const drawer = drawerRef.current;
+      
+      if (!smiles || !svg || !drawer) {
+        return;
+      }
 
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-        if (!transparentBackground) {
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-        }
-
-        try {
-          SmilesDrawer.parse(
-            smiles,
-            (tree: any) => {
-              const canvasElement = document.getElementById("molecule-canvas");
-              if (!drawerRef.current || !canvasElement) {
-                console.error("Canvas element not found or drawer not initialized");
-                return;
-              }
-              drawerRef.current.draw(tree, canvasElement, "light", false);
-            },
-            (err: Error) => {
-              console.error("Error parsing SMILES:", err);
-              if (onParseError) {
-                onParseError(err);
+      try {
+        SmilesDrawer.parse(
+          smiles,
+          (tree: any) => {
+            const currentSvg = svgRef.current;
+            const currentDrawer = drawerRef.current;
+            
+            if (!currentDrawer || !currentSvg) {
+              return;
+            }
+            
+            try {
+              // Clear previous content
+              currentSvg.innerHTML = '';
+              // Draw to the container div - SvgDrawer will create SVG inside it
+              currentDrawer.draw(tree, "molecule-svg", "light", false);
+            } catch (drawError) {
+              console.error("Failed to render molecular structure:", drawError);
+              if (onParseError && drawError instanceof Error) {
+                onParseError(drawError);
               }
             }
-          );
-        } catch (err) {
-          console.error("Error drawing molecule:", err);
-          if (onParseError && err instanceof Error) {
-            onParseError(err);
+          },
+          (err: Error) => {
+            console.error("Failed to parse SMILES string:", err);
+            if (onParseError) {
+              onParseError(err);
+            }
           }
+        );
+      } catch (err) {
+        console.error("Unexpected error during molecule rendering:", err);
+        if (onParseError && err instanceof Error) {
+          onParseError(err);
         }
       }
-    }, [smiles, transparentBackground]);
+    }, [smiles, onParseError]);
 
     useImperativeHandle(ref, () => ({
       exportToPNG: () => {
-        if (canvasRef.current) {
-          const link = document.createElement("a");
-          link.download = `molecule-${Date.now()}.png`;
-          link.href = canvasRef.current.toDataURL("image/png");
-          link.click();
+        const svgElement = svgRef.current?.querySelector('svg');
+        if (svgElement) {
+          // Convert SVG to canvas for PNG export
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          const svgData = new XMLSerializer().serializeToString(svgElement);
+          const img = new Image();
+          
+          canvas.width = 800;
+          canvas.height = 600;
+          
+          img.onload = () => {
+            ctx?.drawImage(img, 0, 0);
+            const link = document.createElement("a");
+            link.download = `molecule-${Date.now()}.png`;
+            link.href = canvas.toDataURL("image/png");
+            link.click();
+          };
+          
+          img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
         }
       },
     }));
@@ -163,14 +188,12 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
             </div>
           )}
 
-          <canvas
-            id="molecule-canvas"
-            ref={canvasRef}
-            width={800}
-            height={600}
+          <div
+            id="molecule-svg"
+            ref={svgRef}
             className={`w-full h-auto transition-all duration-200 ${!smiles || isLoading || error ? "opacity-0" : "opacity-100"}`}
-            style={{ transform: `scale(${zoomLevel})` }}
-            data-testid="molecule-canvas"
+            style={{ transform: `scale(${zoomLevel})`, transformOrigin: 'top center' }}
+            data-testid="molecule-svg"
           />
         </div>
       </div>

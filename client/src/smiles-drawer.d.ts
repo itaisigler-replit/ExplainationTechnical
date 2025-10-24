@@ -3,6 +3,7 @@ declare module "smiles-drawer" {
     width?: number;
     height?: number;
     bondThickness?: number;
+    bondLength?: number;
     fontSizeLarge?: number;
     fontSizeSmall?: number;
     padding?: number;
@@ -18,7 +19,12 @@ declare module "smiles-drawer" {
 
   export class Drawer {
     constructor(options: DrawerOptions);
-    draw(tree: any, canvas: HTMLCanvasElement, theme: string, infoOnly: boolean): void;
+    draw(tree: any, canvas: HTMLCanvasElement | string, theme: string, infoOnly: boolean): void;
+  }
+
+  export class SvgDrawer {
+    constructor(options: DrawerOptions);
+    draw(tree: any, target: HTMLElement | string, theme: string, infoOnly: boolean): void;
   }
 
   export function parse(
@@ -29,6 +35,7 @@ declare module "smiles-drawer" {
 
   const SmilesDrawer: {
     Drawer: typeof Drawer;
+    SvgDrawer: typeof SvgDrawer;
     parse: typeof parse;
   };
 

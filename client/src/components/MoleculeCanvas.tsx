@@ -68,8 +68,12 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
           SmilesDrawer.parse(
             smiles,
             (tree: any) => {
-              if (!canvasRef.current || !drawerRef.current) return;
-              drawerRef.current.draw(tree, canvasRef.current, "light", false);
+              const canvasElement = document.getElementById("molecule-canvas");
+              if (!drawerRef.current || !canvasElement) {
+                console.error("Canvas element not found or drawer not initialized");
+                return;
+              }
+              drawerRef.current.draw(tree, canvasElement, "light", false);
             },
             (err: Error) => {
               console.error("Error parsing SMILES:", err);
@@ -160,6 +164,7 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
           )}
 
           <canvas
+            id="molecule-canvas"
             ref={canvasRef}
             width={800}
             height={600}

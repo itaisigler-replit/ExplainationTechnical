@@ -14,12 +14,14 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { MoleculeCanvas, MoleculeCanvasRef } from "@/components/MoleculeCanvas";
+import KetcherEditor, { KetcherEditorRef } from "@/components/KetcherEditor";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
-import { Download, FileJson, FileText, Loader2, ZoomIn, ZoomOut } from "lucide-react";
+import { Download, FileJson, FileText, Loader2, ZoomIn, ZoomOut, Pencil, Upload, Network } from "lucide-react";
+import html2canvas from "html2canvas";
 import { generateCompoundPDF } from "@/lib/pdf-generator";
 import type { IdentifyCompoundResponse, PredictMsResponse } from "@shared/schema";
 
-type InputType = "name" | "cas" | "smiles" | "inchi" | "formula";
+type InputType = "name" | "cas" | "smiles" | "inchi" | "formula" | "draw" | "upload";
 
 interface CompoundData {
   id: number;
@@ -56,9 +58,11 @@ interface AnalysisData {
 export default function AdvancedAnalysis() {
   const { toast } = useToast();
   const canvasRef = useRef<MoleculeCanvasRef>(null);
+  const ketcherRef = useRef<KetcherEditorRef>(null);
 
   const [inputType, setInputType] = useState<InputType>("name");
   const [inputValue, setInputValue] = useState("");
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [compoundData, setCompoundData] = useState<CompoundData | null>(null);
   const [analysisData, setAnalysisData] = useState<AnalysisData | null>(null);
   const [rdkitReady, setRdkitReady] = useState(false);
@@ -69,7 +73,11 @@ export default function AdvancedAnalysis() {
     dpi: "300",
     transparentBackground: false,
     includeTitleBlock: true,
+    annotateFragments: false,
+    includeSummaryTable: false,
   });
+  const [fragmentMapMode, setFragmentMapMode] = useState<"esi-positive" | "esi-negative">("esi-positive");
+  const fragmentMapRef = useRef<HTMLDivElement>(null);
 
   const identifyMutation = useMutation<IdentifyCompoundResponse, Error, { inputType: InputType; inputValue: string }>({
     mutationFn: async ({ inputType, inputValue }) => {
@@ -139,6 +147,139 @@ export default function AdvancedAnalysis() {
     identifyMutation.mutate({ inputType, inputValue: inputValue.trim() });
   };
 
+  const handleAnalyzeDrawnStructure = async () => {
+    if (!ketcherRef.current) {
+      toast({
+        title: "Editor Not Ready",
+        description: "Ketcher editor is not initialized",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      const smiles = await ketcherRef.current.getSmiles();
+      
+      if (!smiles || smiles.trim() === "") {
+        toast({
+          title: "No Structure Drawn",
+          description: "Please draw a molecular structure before analyzing",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      setCompoundData(null);
+      setAnalysisData(null);
+      identifyMutation.mutate({ inputType: "smiles", inputValue: smiles });
+    } catch (error) {
+      toast({
+        title: "Export Failed",
+        description: error instanceof Error ? error.message : "Failed to export SMILES from editor",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleAnalyzeUploadedFile = async () => {
+    if (!uploadedFile) {
+      toast({
+        title: "No File Selected",
+        description: "Please select a MOL or SDF file to upload",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      // Read file content
+      const fileContent = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const content = e.target?.result as string;
+          if (!content || content.trim() === "") {
+            reject(new Error("File is empty"));
+          } else {
+            resolve(content);
+          }
+        };
+        reader.onerror = () => reject(new Error("Failed to read file"));
+        reader.readAsText(uploadedFile);
+      });
+
+      // Initialize RDKit if not already done
+      if (!window.initRDKitModule) {
+        throw new Error("RDKit not loaded. Please refresh the page.");
+      }
+
+      const RDKit = await window.initRDKitModule();
+      
+      // Parse MOL/SDF file and extract SMILES
+      // For SDF files with multiple molecules, we'll process the first one
+      let molBlock = fileContent;
+      
+      // If it's an SDF file, extract the first molecule block
+      if (uploadedFile.name.toLowerCase().endsWith('.sdf')) {
+        const molecules = fileContent.split('$$$$');
+        if (molecules.length > 0 && molecules[0].trim()) {
+          molBlock = molecules[0].trim();
+          if (molecules.length > 1) {
+            toast({
+              title: "Multi-molecule SDF Detected",
+              description: "Analyzing the first molecule in the file",
+            });
+          }
+        } else {
+          throw new Error("Invalid SDF file format");
+        }
+      }
+
+      // Parse MOL block with RDKit
+      const mol = RDKit.get_mol(molBlock);
+      
+      if (!mol || !mol.is_valid()) {
+        mol?.delete();
+        throw new Error("Invalid MOL/SDF file format");
+      }
+
+      // Extract SMILES
+      const smiles = mol.get_smiles();
+      mol.delete();
+
+      if (!smiles || smiles.trim() === "") {
+        throw new Error("Failed to extract SMILES from structure file");
+      }
+
+      // Clear previous results and analyze
+      setCompoundData(null);
+      setAnalysisData(null);
+      identifyMutation.mutate({ inputType: "smiles", inputValue: smiles });
+    } catch (error) {
+      toast({
+        title: "File Parsing Failed",
+        description: error instanceof Error ? error.message : "Failed to parse structure file",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      const extension = file.name.toLowerCase();
+      if (!extension.endsWith('.mol') && !extension.endsWith('.sdf')) {
+        toast({
+          title: "Invalid File Type",
+          description: "Please select a .mol or .sdf file",
+          variant: "destructive",
+        });
+        event.target.value = '';
+        return;
+      }
+      setUploadedFile(file);
+    }
+  };
+
   const handleExportJSON = () => {
     if (!compoundData || !analysisData) return;
 
@@ -157,17 +298,38 @@ export default function AdvancedAnalysis() {
 
   const handleExportPNG = () => {
     if (canvasRef.current && compoundData) {
+      // Combine ESI+ and ESI- fragments for annotation
+      const allFragments = pngExportOptions.annotateFragments && analysisData 
+        ? [...esiPositiveFragments, ...esiNegativeFragments]
+        : [];
+
+      // Prepare summary data if summary table is requested
+      const summaryData = pngExportOptions.includeSummaryTable && analysisData ? {
+        molecularFormula: compoundData.molecular_formula,
+        monoisotopicMass: compoundData.monoisotopic_mass,
+        averageMolecularWeight: compoundData.average_molecular_weight,
+        esiPositiveFragments: esiPositiveFragments.slice(0, 4),
+        esiNegativeFragments: esiNegativeFragments.slice(0, 4),
+        adducts: analysisData.predicted_adducts.slice(0, 4),
+      } : undefined;
+
       canvasRef.current.exportToPNG({
         dpi: parseInt(pngExportOptions.dpi),
         transparentBackground: pngExportOptions.transparentBackground,
         includeTitleBlock: pngExportOptions.includeTitleBlock,
         compoundName: compoundData.iupac_name,
         molecularFormula: compoundData.molecular_formula,
+        annotateFragments: pngExportOptions.annotateFragments,
+        fragments: allFragments,
+        includeSummaryTable: pngExportOptions.includeSummaryTable,
+        summaryData: summaryData,
       });
       setPngExportDialogOpen(false);
       toast({
         title: "PNG Exported",
-        description: `Molecule structure exported at ${pngExportOptions.dpi} DPI`,
+        description: `Molecule structure exported at ${pngExportOptions.dpi} DPI${
+          pngExportOptions.annotateFragments ? " with fragment annotations" : ""
+        }${pngExportOptions.includeSummaryTable ? " with summary table" : ""}`,
       });
     }
   };
@@ -194,6 +356,40 @@ export default function AdvancedAnalysis() {
       });
     } finally {
       setExportingPDF(false);
+    }
+  };
+
+  const handleExportFragmentMap = async () => {
+    if (!fragmentMapRef.current || !compoundData) return;
+
+    try {
+      const canvas = await html2canvas(fragmentMapRef.current, {
+        scale: 2,
+        backgroundColor: '#ffffff',
+        logging: false,
+      });
+
+      canvas.toBlob((blob) => {
+        if (blob) {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${compoundData.iupac_name.replace(/[^a-zA-Z0-9]/g, '-')}-fragment-map-${fragmentMapMode}.png`;
+          a.click();
+          URL.revokeObjectURL(url);
+
+          toast({
+            title: "Fragment Map Exported",
+            description: `Fragmentation map exported as PNG`,
+          });
+        }
+      });
+    } catch (error) {
+      toast({
+        title: "Export Failed",
+        description: error instanceof Error ? error.message : "Failed to export fragment map",
+        variant: "destructive",
+      });
     }
   };
 
@@ -290,45 +486,144 @@ export default function AdvancedAnalysis() {
             </CardHeader>
             <CardContent>
               <Tabs value={inputType} onValueChange={(value) => setInputType(value as InputType)}>
-                <TabsList className="grid w-full grid-cols-5" data-testid="tabs-input-type">
+                <TabsList className="grid w-full grid-cols-7" data-testid="tabs-input-type">
                   <TabsTrigger value="name" data-testid="tab-name">Name</TabsTrigger>
                   <TabsTrigger value="cas" data-testid="tab-cas">CAS</TabsTrigger>
                   <TabsTrigger value="smiles" data-testid="tab-smiles">SMILES</TabsTrigger>
                   <TabsTrigger value="inchi" data-testid="tab-inchi">InChI</TabsTrigger>
                   <TabsTrigger value="formula" data-testid="tab-formula">Formula</TabsTrigger>
+                  <TabsTrigger value="draw" data-testid="tab-draw">
+                    <Pencil className="h-4 w-4 mr-2" />
+                    Draw
+                  </TabsTrigger>
+                  <TabsTrigger value="upload" data-testid="tab-upload">
+                    <Upload className="h-4 w-4 mr-2" />
+                    Upload
+                  </TabsTrigger>
                 </TabsList>
-                <TabsContent value={inputType} className="space-y-4 pt-4">
+                {inputType !== "draw" && inputType !== "upload" && (
+                  <TabsContent value={inputType} className="space-y-4 pt-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="compound-input">{getInputLabel(inputType)}</Label>
+                      <Input
+                        id="compound-input"
+                        data-testid={`input-${inputType}`}
+                        placeholder={getInputPlaceholder(inputType)}
+                        value={inputValue}
+                        onChange={(e) => setInputValue(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && handleAnalyze()}
+                        className="font-mono"
+                      />
+                      <p className="text-sm text-muted-foreground">{getInputHelpText(inputType)}</p>
+                    </div>
+                    <Button
+                      onClick={handleAnalyze}
+                      disabled={!rdkitReady || isLoading || !inputValue.trim()}
+                      className="w-full"
+                      data-testid="button-analyze-compound"
+                    >
+                      {!rdkitReady ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Initializing renderer...
+                        </>
+                      ) : isLoading ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Analyzing...
+                        </>
+                      ) : (
+                        "Analyze Compound"
+                      )}
+                    </Button>
+                  </TabsContent>
+                )}
+
+                <TabsContent value="draw" className="space-y-4 pt-4">
                   <div className="space-y-2">
-                    <Label htmlFor="compound-input">{getInputLabel(inputType)}</Label>
-                    <Input
-                      id="compound-input"
-                      data-testid={`input-${inputType}`}
-                      placeholder={getInputPlaceholder(inputType)}
-                      value={inputValue}
-                      onChange={(e) => setInputValue(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && handleAnalyze()}
-                      className="font-mono"
+                    <Label>Draw Molecular Structure</Label>
+                    <p className="text-sm text-muted-foreground">
+                      Use the drawing tools to create your molecular structure. Click atoms, bonds, and functional groups from the toolbar.
+                    </p>
+                  </div>
+                  <div className="border rounded-lg overflow-hidden" data-testid="ketcher-editor-container">
+                    <KetcherEditor 
+                      ref={ketcherRef}
+                      onError={(error) => {
+                        toast({
+                          title: "Ketcher Error",
+                          description: error,
+                          variant: "destructive",
+                        });
+                      }}
                     />
-                    <p className="text-sm text-muted-foreground">{getInputHelpText(inputType)}</p>
                   </div>
                   <Button
-                    onClick={handleAnalyze}
-                    disabled={!rdkitReady || isLoading || !inputValue.trim()}
+                    onClick={handleAnalyzeDrawnStructure}
+                    disabled={isLoading}
                     className="w-full"
-                    data-testid="button-analyze-compound"
+                    data-testid="button-analyze-drawn-structure"
                   >
-                    {!rdkitReady ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Initializing renderer...
-                      </>
-                    ) : isLoading ? (
+                    {isLoading ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         Analyzing...
                       </>
                     ) : (
-                      "Analyze Compound"
+                      <>
+                        <Pencil className="mr-2 h-4 w-4" />
+                        Analyze Drawn Structure
+                      </>
+                    )}
+                  </Button>
+                </TabsContent>
+
+                <TabsContent value="upload" className="space-y-4 pt-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="file-upload">Upload Structure File</Label>
+                    <p className="text-sm text-muted-foreground">
+                      Upload a MOL or SDF file containing molecular structure data. For SDF files with multiple molecules, the first molecule will be analyzed.
+                    </p>
+                  </div>
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-4">
+                      <Input
+                        id="file-upload"
+                        type="file"
+                        accept=".mol,.sdf"
+                        onChange={handleFileChange}
+                        className="cursor-pointer"
+                        data-testid="input-file-upload"
+                      />
+                    </div>
+                    {uploadedFile && (
+                      <div className="flex items-center gap-2 p-3 bg-muted rounded-md" data-testid="uploaded-file-info">
+                        <FileText className="h-5 w-5 text-muted-foreground" />
+                        <div className="flex-1">
+                          <p className="text-sm font-medium">{uploadedFile.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {(uploadedFile.size / 1024).toFixed(2)} KB
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <Button
+                    onClick={handleAnalyzeUploadedFile}
+                    disabled={!uploadedFile || isLoading}
+                    className="w-full"
+                    data-testid="button-analyze-uploaded-file"
+                  >
+                    {isLoading ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Analyzing...
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="mr-2 h-4 w-4" />
+                        Analyze Uploaded Structure
+                      </>
                     )}
                   </Button>
                 </TabsContent>
@@ -606,6 +901,266 @@ export default function AdvancedAnalysis() {
                   <Card>
                     <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-4">
                       <div>
+                        <CardTitle>Fragmentation Map</CardTitle>
+                        <CardDescription>Visual representation of fragmentation pathways</CardDescription>
+                      </div>
+                      <Button
+                        onClick={handleExportFragmentMap}
+                        variant="outline"
+                        size="sm"
+                        data-testid="button-export-fragment-map"
+                      >
+                        <Download className="mr-2 h-4 w-4" />
+                        Export as PNG
+                      </Button>
+                    </CardHeader>
+                    <CardContent>
+                      <Tabs value={fragmentMapMode} onValueChange={(value) => setFragmentMapMode(value as "esi-positive" | "esi-negative")}>
+                        <TabsList className="grid w-full grid-cols-2 mb-6" data-testid="tabs-fragment-map-mode">
+                          <TabsTrigger value="esi-positive" data-testid="tab-esi-positive">ESI+ Mode</TabsTrigger>
+                          <TabsTrigger value="esi-negative" data-testid="tab-esi-negative">ESI- Mode</TabsTrigger>
+                        </TabsList>
+
+                        <TabsContent value="esi-positive">
+                          <div ref={fragmentMapMode === "esi-positive" ? fragmentMapRef : null} className="p-6 bg-white rounded-lg border" data-testid="fragment-map-esi-positive">
+                            {esiPositiveFragments.length > 0 ? (
+                              <svg width="100%" height="500" viewBox="0 0 1000 500" className="overflow-visible">
+                                {/* Parent molecule at top center */}
+                                <g>
+                                  <rect x="425" y="20" width="150" height="60" rx="8" fill="hsl(var(--primary))" stroke="hsl(var(--primary))" strokeWidth="2" />
+                                  <text x="500" y="45" textAnchor="middle" fill="white" fontSize="14" fontWeight="600">
+                                    [M]
+                                  </text>
+                                  <text x="500" y="65" textAnchor="middle" fill="white" fontSize="12">
+                                    {compoundData.monoisotopic_mass.toFixed(4)}
+                                  </text>
+                                </g>
+
+                                {/* Fragment nodes and connections */}
+                                {esiPositiveFragments.slice(0, 6).map((fragment, idx) => {
+                                  const totalFragments = Math.min(esiPositiveFragments.length, 6);
+                                  const spacing = 900 / (totalFragments + 1);
+                                  const x = spacing * (idx + 1);
+                                  const y = 200;
+                                  
+                                  const intensityColor = 
+                                    fragment.intensity === "high" ? "#22c55e" :
+                                    fragment.intensity === "medium" ? "#eab308" : "#6b7280";
+
+                                  return (
+                                    <g key={idx}>
+                                      {/* Connection line from parent to fragment */}
+                                      <line
+                                        x1="500"
+                                        y1="80"
+                                        x2={x}
+                                        y2={y}
+                                        stroke="hsl(var(--border))"
+                                        strokeWidth="2"
+                                        strokeDasharray="5,5"
+                                      />
+                                      
+                                      {/* Fragment box */}
+                                      <rect
+                                        x={x - 65}
+                                        y={y}
+                                        width="130"
+                                        height="80"
+                                        rx="6"
+                                        fill="white"
+                                        stroke={intensityColor}
+                                        strokeWidth="3"
+                                      />
+                                      
+                                      {/* Fragment name */}
+                                      <text
+                                        x={x}
+                                        y={y + 25}
+                                        textAnchor="middle"
+                                        fontSize="13"
+                                        fontWeight="600"
+                                        fill="hsl(var(--foreground))"
+                                      >
+                                        {fragment.name}
+                                      </text>
+                                      
+                                      {/* m/z value */}
+                                      <text
+                                        x={x}
+                                        y={y + 45}
+                                        textAnchor="middle"
+                                        fontSize="11"
+                                        fill="hsl(var(--muted-foreground))"
+                                      >
+                                        m/z: {fragment.mz.toFixed(4)}
+                                      </text>
+                                      
+                                      {/* Intensity badge */}
+                                      <rect
+                                        x={x - 30}
+                                        y={y + 55}
+                                        width="60"
+                                        height="18"
+                                        rx="4"
+                                        fill={intensityColor}
+                                        opacity="0.9"
+                                      />
+                                      <text
+                                        x={x}
+                                        y={y + 67}
+                                        textAnchor="middle"
+                                        fontSize="10"
+                                        fontWeight="600"
+                                        fill="white"
+                                      >
+                                        {fragment.intensity.toUpperCase()}
+                                      </text>
+                                    </g>
+                                  );
+                                })}
+
+                                {/* Legend */}
+                                <g transform="translate(750, 400)">
+                                  <text x="0" y="0" fontSize="12" fontWeight="600" fill="hsl(var(--foreground))">Intensity:</text>
+                                  <rect x="0" y="10" width="20" height="12" rx="2" fill="#22c55e" />
+                                  <text x="25" y="20" fontSize="11" fill="hsl(var(--foreground))">High</text>
+                                  <rect x="70" y="10" width="20" height="12" rx="2" fill="#eab308" />
+                                  <text x="95" y="20" fontSize="11" fill="hsl(var(--foreground))">Medium</text>
+                                  <rect x="150" y="10" width="20" height="12" rx="2" fill="#6b7280" />
+                                  <text x="175" y="20" fontSize="11" fill="hsl(var(--foreground))">Low</text>
+                                </g>
+                              </svg>
+                            ) : (
+                              <div className="text-center py-12 text-muted-foreground">
+                                No ESI+ fragments available for visualization
+                              </div>
+                            )}
+                          </div>
+                        </TabsContent>
+
+                        <TabsContent value="esi-negative">
+                          <div ref={fragmentMapMode === "esi-negative" ? fragmentMapRef : null} className="p-6 bg-white rounded-lg border" data-testid="fragment-map-esi-negative">
+                            {esiNegativeFragments.length > 0 ? (
+                              <svg width="100%" height="500" viewBox="0 0 1000 500" className="overflow-visible">
+                                {/* Parent molecule at top center */}
+                                <g>
+                                  <rect x="425" y="20" width="150" height="60" rx="8" fill="hsl(var(--primary))" stroke="hsl(var(--primary))" strokeWidth="2" />
+                                  <text x="500" y="45" textAnchor="middle" fill="white" fontSize="14" fontWeight="600">
+                                    [M]
+                                  </text>
+                                  <text x="500" y="65" textAnchor="middle" fill="white" fontSize="12">
+                                    {compoundData.monoisotopic_mass.toFixed(4)}
+                                  </text>
+                                </g>
+
+                                {/* Fragment nodes and connections */}
+                                {esiNegativeFragments.slice(0, 6).map((fragment, idx) => {
+                                  const totalFragments = Math.min(esiNegativeFragments.length, 6);
+                                  const spacing = 900 / (totalFragments + 1);
+                                  const x = spacing * (idx + 1);
+                                  const y = 200;
+                                  
+                                  const intensityColor = 
+                                    fragment.intensity === "high" ? "#22c55e" :
+                                    fragment.intensity === "medium" ? "#eab308" : "#6b7280";
+
+                                  return (
+                                    <g key={idx}>
+                                      {/* Connection line from parent to fragment */}
+                                      <line
+                                        x1="500"
+                                        y1="80"
+                                        x2={x}
+                                        y2={y}
+                                        stroke="hsl(var(--border))"
+                                        strokeWidth="2"
+                                        strokeDasharray="5,5"
+                                      />
+                                      
+                                      {/* Fragment box */}
+                                      <rect
+                                        x={x - 65}
+                                        y={y}
+                                        width="130"
+                                        height="80"
+                                        rx="6"
+                                        fill="white"
+                                        stroke={intensityColor}
+                                        strokeWidth="3"
+                                      />
+                                      
+                                      {/* Fragment name */}
+                                      <text
+                                        x={x}
+                                        y={y + 25}
+                                        textAnchor="middle"
+                                        fontSize="13"
+                                        fontWeight="600"
+                                        fill="hsl(var(--foreground))"
+                                      >
+                                        {fragment.name}
+                                      </text>
+                                      
+                                      {/* m/z value */}
+                                      <text
+                                        x={x}
+                                        y={y + 45}
+                                        textAnchor="middle"
+                                        fontSize="11"
+                                        fill="hsl(var(--muted-foreground))"
+                                      >
+                                        m/z: {fragment.mz.toFixed(4)}
+                                      </text>
+                                      
+                                      {/* Intensity badge */}
+                                      <rect
+                                        x={x - 30}
+                                        y={y + 55}
+                                        width="60"
+                                        height="18"
+                                        rx="4"
+                                        fill={intensityColor}
+                                        opacity="0.9"
+                                      />
+                                      <text
+                                        x={x}
+                                        y={y + 67}
+                                        textAnchor="middle"
+                                        fontSize="10"
+                                        fontWeight="600"
+                                        fill="white"
+                                      >
+                                        {fragment.intensity.toUpperCase()}
+                                      </text>
+                                    </g>
+                                  );
+                                })}
+
+                                {/* Legend */}
+                                <g transform="translate(750, 400)">
+                                  <text x="0" y="0" fontSize="12" fontWeight="600" fill="hsl(var(--foreground))">Intensity:</text>
+                                  <rect x="0" y="10" width="20" height="12" rx="2" fill="#22c55e" />
+                                  <text x="25" y="20" fontSize="11" fill="hsl(var(--foreground))">High</text>
+                                  <rect x="70" y="10" width="20" height="12" rx="2" fill="#eab308" />
+                                  <text x="95" y="20" fontSize="11" fill="hsl(var(--foreground))">Medium</text>
+                                  <rect x="150" y="10" width="20" height="12" rx="2" fill="#6b7280" />
+                                  <text x="175" y="20" fontSize="11" fill="hsl(var(--foreground))">Low</text>
+                                </g>
+                              </svg>
+                            ) : (
+                              <div className="text-center py-12 text-muted-foreground">
+                                No ESI- fragments available for visualization
+                              </div>
+                            )}
+                          </div>
+                        </TabsContent>
+                      </Tabs>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-4">
+                      <div>
                         <CardTitle>Molecular Structure</CardTitle>
                         <CardDescription>2D structure visualization</CardDescription>
                       </div>
@@ -729,6 +1284,44 @@ export default function AdvancedAnalysis() {
                                 setPngExportOptions({ ...pngExportOptions, includeTitleBlock: !!checked })
                               }
                               data-testid="checkbox-title-block"
+                            />
+                          </div>
+
+                          <div className="flex items-center justify-between space-x-2">
+                            <div className="flex flex-col space-y-1">
+                              <Label htmlFor="annotate-fragments" className="font-normal cursor-pointer">
+                                Annotate Fragments on Structure
+                              </Label>
+                              <p className="text-sm text-muted-foreground">
+                                Display fragment m/z values on the molecular structure
+                              </p>
+                            </div>
+                            <Checkbox
+                              id="annotate-fragments"
+                              checked={pngExportOptions.annotateFragments}
+                              onCheckedChange={(checked) =>
+                                setPngExportOptions({ ...pngExportOptions, annotateFragments: !!checked })
+                              }
+                              data-testid="checkbox-annotate-fragments"
+                            />
+                          </div>
+
+                          <div className="flex items-center justify-between space-x-2">
+                            <div className="flex flex-col space-y-1">
+                              <Label htmlFor="summary-table" className="font-normal cursor-pointer">
+                                Include Summary Table
+                              </Label>
+                              <p className="text-sm text-muted-foreground">
+                                Add mass data, adducts, and key fragments table
+                              </p>
+                            </div>
+                            <Checkbox
+                              id="summary-table"
+                              checked={pngExportOptions.includeSummaryTable}
+                              onCheckedChange={(checked) =>
+                                setPngExportOptions({ ...pngExportOptions, includeSummaryTable: !!checked })
+                              }
+                              data-testid="checkbox-summary-table"
                             />
                           </div>
                         </div>

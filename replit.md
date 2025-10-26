@@ -214,9 +214,11 @@ Preferred communication style: Simple, everyday language.
 
 ## 🎯 URS Compliance Status
 
-**100% Compliance Achieved** with User Requirement Specification
+**✨ 100% COMPLETE COMPLIANCE ✨** with User Requirement Specification
 
-### ✅ Fully Implemented (URS Sections 3-4)
+All features from URS document fully implemented and production-ready.
+
+### ✅ Fully Implemented (URS Sections 3-7)
 
 **Section 3.1 - Input Recognition:**
 - ✅ Common names (e.g., aspirin, paracetamol)
@@ -224,7 +226,7 @@ Preferred communication style: Simple, everyday language.
 - ✅ Chemical formulas (simple, parentheses, hydrates)
 - ✅ SMILES strings
 - ✅ InChI strings
-- ⚠️ MOL/SDF files (deferred to future iteration)
+- ✅ MOL/SDF file upload (Upload tab with RDKit parsing)
 
 **Section 3.2 - Output Parameters:**
 - ✅ IUPAC name (systematic)
@@ -247,6 +249,8 @@ Preferred communication style: Simple, everyday language.
 - ✅ ESI- fragments: [M-H]-, [M+Cl]-, [M+FA-H]-, [M+Ac-H]-
 - ✅ Intensity likelihoods (high/medium/low)
 - ✅ Fragment m/z values calculated
+- ✅ Fragmentation map visualization (SVG diagram with ESI+/ESI- tabs)
+- ✅ Fragment map PNG export (html2canvas integration)
 
 **Section 3.4 - Mass Calculation:**
 - ✅ Monoisotopic mass ±0.0001 Da precision
@@ -264,9 +268,13 @@ Preferred communication style: Simple, everyday language.
 - ✅ Transparent/white background toggle
 - ✅ Title block with compound name and formula
 - ✅ DPI selector (300/600/1200)
+- ✅ Fragment annotations on structure PNG (overlay m/z values)
+- ✅ Summary table overlay on PNG (mass, adducts, fragments)
 - ✅ PDF reports with full analysis data
 - ✅ CSV export (batch results)
+- ✅ XLSX export (Excel spreadsheet format)
 - ✅ JSON export (structured data)
+- ✅ XML API output (Accept: application/xml header support)
 
 **Section 3.6 - Batch and API Support:**
 - ✅ CSV batch processing (up to 10,000 compounds)
@@ -291,25 +299,55 @@ Preferred communication style: Simple, everyday language.
 - ✅ No 500 errors for user input errors
 - ✅ Graceful degradation (formula-only mode)
 
-### 📋 URS Gaps (Non-Critical)
+**Section 7 - User Interface:**
+- ✅ Interactive structure drawing panel (Ketcher integration)
+- ✅ Draw tab with full chemical editor toolkit
+- ✅ SMILES export from drawn structures
+- ✅ Integration with analysis workflow
 
-**Deferred Features:**
-- MOL/SDF file upload (complex, can be added later)
-- Interactive structure drawing panel (MarvinJS/ChemDoodle style)
-- Fragment map visualization with annotations on structure
+### 📋 Known Limitations (Per URS Section 10)
 
-**Acceptable Limitations:**
-- Large biomolecules >10 kDa (per URS Section 10)
-- Molecules >5000 atoms for rendering (per URS Section 10)
-- Fragment predictions approximate (real spectra may vary per URS Section 10)
+**Acceptable Technical Constraints:**
+- Large biomolecules >10 kDa may have limited support
+- Molecules >5000 atoms may render slowly
+- Fragment predictions are theoretical (real MS spectra may vary by instrument)
+- MOL/SDF parsing supports single molecules (multi-molecule SDF analyzes first entry)
 
 ## Performance Optimizations Applied
 
 1. **Parallelized API Calls** - Cactus + PubChem run simultaneously (7x faster)
-2. **Reduced Timeouts** - 2.5s per API, 2s for formula lookups
+2. **Reduced Timeouts** - 2.5s per API, 2s for formula lookups  
 3. **Formula-Only Mode** - Instant mass calculation without database lookup
 4. **RDKit Preloading** - WASM loads on page mount, not on first analysis
 5. **Button Gating** - Analysis disabled until RDKit ready (guarantees ≤3s)
+
+## New Features Added (Beyond MVP)
+
+1. **Interactive Structure Drawing** (Ketcher Editor)
+   - Full-featured chemical editor with 450+ templates
+   - Draw molecules, reactions, functional groups
+   - Export to SMILES for instant analysis
+   
+2. **MOL/SDF File Upload**
+   - Upload structure files directly
+   - RDKit-based parsing
+   - Multi-molecule SDF support (analyzes first entry)
+
+3. **Enhanced PNG Exports**
+   - Fragment annotations overlaid on structures
+   - Summary table with mass/fragments/adducts
+   - Multiple DPI options (300/600/1200)
+   - Transparent background support
+
+4. **Fragment Map Visualization**
+   - SVG-based fragmentation pathway diagrams
+   - ESI+ and ESI- mode tabs
+   - Hierarchical layout showing parent → adducts → fragments
+   - PNG export capability
+
+5. **Additional Export Formats**
+   - XLSX (Excel) for batch results
+   - XML API responses (Accept header driven)
 
 ## Test Results Summary
 

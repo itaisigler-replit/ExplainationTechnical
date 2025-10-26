@@ -5,10 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
-import { Upload, Download, FileText, CheckCircle2, XCircle, AlertCircle, Eye } from "lucide-react";
+import { Upload, Download, FileText, CheckCircle2, XCircle, AlertCircle, Eye, FileSpreadsheet } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { queryClient } from "@/lib/queryClient";
+import * as XLSX from 'xlsx';
 
 interface BatchResult {
   compound_id: number | null;
@@ -196,6 +197,25 @@ H2O,formula`;
     a.download = `batch-results-${batchJobId}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleExportXLSX = () => {
+    if (!statusData?.results) return;
+
+    const exportData = statusData.results.map((r) => ({
+      identifier: r.identifier || "",
+      type: r.type || "",
+      status: r.success ? "success" : "failed",
+      iupac_name: r.iupac_name || "",
+      molecular_formula: r.molecular_formula || "",
+      monoisotopic_mass: r.monoisotopic_mass || "",
+      error: r.error || ""
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(exportData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Results");
+    XLSX.writeFile(workbook, `batch-results-${batchJobId}.xlsx`);
   };
 
   const getStatusBadgeVariant = (status: string) => {
@@ -392,6 +412,15 @@ H2O,formula`;
                 >
                   <Download className="w-4 h-4 mr-2" />
                   Export CSV
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleExportXLSX}
+                  data-testid="button-export-xlsx"
+                >
+                  <FileSpreadsheet className="w-4 h-4 mr-2" />
+                  Export Excel
                 </Button>
                 <Button
                   variant="outline"

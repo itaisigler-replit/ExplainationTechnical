@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { z } from "zod";
 import multer from "multer";
+import { XMLBuilder } from "fast-xml-parser";
 import { 
   iupacConversionRequestSchema, 
   type IupacConversionResponse,
@@ -29,6 +30,23 @@ import {
 } from "./fragmentation-predictor";
 
 const upload = multer({ storage: multer.memoryStorage() });
+
+// Helper function to convert JSON to XML
+function toXML(data: any): string {
+  const builder = new XMLBuilder({
+    ignoreAttributes: false,
+    format: true,
+    indentBy: '  ',
+    suppressEmptyNode: true,
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${builder.build({ response: data })}`;
+}
+
+// Helper function to check if client accepts XML
+function acceptsXML(req: any): boolean {
+  const acceptHeader = (req.headers.accept || '').toLowerCase();
+  return acceptHeader.includes('application/xml') || acceptHeader.includes('text/xml');
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/convert-iupac", async (req, res) => {
@@ -721,6 +739,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         },
       };
 
+      // Check if client accepts XML
+      if (acceptsXML(req)) {
+        res.set('Content-Type', 'application/xml');
+        return res.send(toXML(response));
+      }
+
       res.json(response);
     } catch (err) {
       if (err instanceof z.ZodError) {
@@ -770,6 +794,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         success: true,
         job_id: batchJob.id,
       };
+
+      // Check if client accepts XML
+      if (acceptsXML(req)) {
+        res.set('Content-Type', 'application/xml');
+        return res.send(toXML(response));
+      }
 
       res.json(response);
 

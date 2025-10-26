@@ -23,6 +23,36 @@ export interface PNGExportOptions {
   includeTitleBlock?: boolean;
   compoundName?: string;
   molecularFormula?: string;
+  annotateFragments?: boolean;
+  fragments?: Array<{
+    mz: number;
+    formula: string;
+    name: string;
+    intensity?: string;
+  }>;
+  includeSummaryTable?: boolean;
+  summaryData?: {
+    molecularFormula: string;
+    monoisotopicMass: number;
+    averageMolecularWeight: number;
+    esiPositiveFragments: Array<{
+      name: string;
+      mz: number;
+      formula: string;
+      intensity: string;
+    }>;
+    esiNegativeFragments: Array<{
+      name: string;
+      mz: number;
+      formula: string;
+      intensity: string;
+    }>;
+    adducts: Array<{
+      name: string;
+      mz: number;
+      formula: string;
+    }>;
+  };
 }
 
 export interface MoleculeCanvasRef {
@@ -144,6 +174,10 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
             includeTitleBlock = false,
             compoundName = "",
             molecularFormula = "",
+            annotateFragments = false,
+            fragments = [],
+            includeSummaryTable = false,
+            summaryData,
           } = options;
 
           // Calculate scale factor for DPI (96 is standard screen DPI)
@@ -229,6 +263,192 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
                 ctx.fillStyle = "#6c757d";
                 const formulaY = compoundName ? padding + fontSize + (4 * scaleFactor) : padding;
                 ctx.fillText(molecularFormula, padding, formulaY);
+              }
+
+              ctx.restore();
+            }
+
+            // Draw fragment annotations if requested
+            if (annotateFragments && fragments && fragments.length > 0) {
+              ctx.save();
+
+              // Select top 5-8 most important fragments (prioritize high intensity)
+              const sortedFragments = [...fragments].sort((a, b) => {
+                const intensityOrder = { high: 3, medium: 2, low: 1 };
+                const aIntensity = intensityOrder[a.intensity as keyof typeof intensityOrder] || 0;
+                const bIntensity = intensityOrder[b.intensity as keyof typeof intensityOrder] || 0;
+                return bIntensity - aIntensity;
+              });
+              const topFragments = sortedFragments.slice(0, 8);
+
+              // Configure annotation styling
+              const annotationFontSize = 11 * scaleFactor;
+              const annotationPadding = 4 * scaleFactor;
+              const annotationLineHeight = annotationFontSize + (annotationPadding * 2);
+              const annotationSpacing = 6 * scaleFactor;
+
+              ctx.font = `500 ${annotationFontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+              ctx.textBaseline = "top";
+
+              // Position annotations around the structure
+              // Start from top-right area and work down
+              const startX = (baseWidth * scaleFactor) - (200 * scaleFactor);
+              let startY = (includeTitleBlock ? titleBlockHeight * scaleFactor : 0) + (40 * scaleFactor);
+
+              topFragments.forEach((fragment, index) => {
+                const label = `m/z: ${fragment.mz.toFixed(2)} ${fragment.name}`;
+                
+                // Measure text for background sizing
+                const textMetrics = ctx.measureText(label);
+                const textWidth = textMetrics.width;
+                const boxWidth = textWidth + (annotationPadding * 2);
+                const boxHeight = annotationLineHeight;
+                
+                // Calculate position (alternate between right and left sides)
+                let x: number;
+                if (index % 2 === 0) {
+                  // Right side
+                  x = startX;
+                } else {
+                  // Left side
+                  x = 20 * scaleFactor;
+                }
+                
+                const y = startY + (Math.floor(index / 2) * (boxHeight + annotationSpacing));
+
+                // Draw semi-transparent background
+                ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+                ctx.strokeStyle = "#dee2e6";
+                ctx.lineWidth = 1 * scaleFactor;
+                
+                const cornerRadius = 4 * scaleFactor;
+                ctx.beginPath();
+                ctx.roundRect(x, y, boxWidth, boxHeight, cornerRadius);
+                ctx.fill();
+                ctx.stroke();
+
+                // Draw text
+                ctx.fillStyle = "#212529";
+                ctx.fillText(label, x + annotationPadding, y + annotationPadding);
+              });
+
+              ctx.restore();
+            }
+
+            // Draw summary table if requested
+            if (includeSummaryTable && summaryData) {
+              ctx.save();
+
+              // Table positioning and sizing
+              const tableWidth = 280 * scaleFactor;
+              const tableX = canvasWidth - tableWidth - (20 * scaleFactor);
+              const tableY = canvasHeight - (380 * scaleFactor);
+              const cellPadding = 6 * scaleFactor;
+              const rowHeight = 20 * scaleFactor;
+              const headerFontSize = 11 * scaleFactor;
+              const labelFontSize = 9 * scaleFactor;
+              const valueFontSize = 9 * scaleFactor;
+
+              // Semi-transparent white background
+              ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
+              ctx.strokeStyle = "#dee2e6";
+              ctx.lineWidth = 1.5 * scaleFactor;
+              const cornerRadius = 6 * scaleFactor;
+              
+              // Calculate table height dynamically
+              const massRowsCount = 3; // Formula, Monoisotopic Mass, Avg Molecular Weight
+              const esiPosCount = Math.min(summaryData.esiPositiveFragments.length, 4);
+              const esiNegCount = Math.min(summaryData.esiNegativeFragments.length, 4);
+              const adductsCount = Math.min(summaryData.adducts.length, 3);
+              const headerRows = 1;
+              const sectionHeaderRows = (esiPosCount > 0 ? 1 : 0) + (esiNegCount > 0 ? 1 : 0) + (adductsCount > 0 ? 1 : 0);
+              const totalRows = headerRows + massRowsCount + sectionHeaderRows + esiPosCount + esiNegCount + adductsCount;
+              const tableHeight = (totalRows + 1) * rowHeight;
+
+              // Draw table background and border
+              ctx.beginPath();
+              ctx.roundRect(tableX, tableY, tableWidth, tableHeight, cornerRadius);
+              ctx.fill();
+              ctx.stroke();
+
+              // Table header
+              ctx.fillStyle = "#f8f9fa";
+              ctx.beginPath();
+              ctx.moveTo(tableX + cornerRadius, tableY);
+              ctx.arcTo(tableX + tableWidth, tableY, tableX + tableWidth, tableY + rowHeight, cornerRadius);
+              ctx.lineTo(tableX + tableWidth, tableY + rowHeight);
+              ctx.lineTo(tableX, tableY + rowHeight);
+              ctx.arcTo(tableX, tableY, tableX + cornerRadius, tableY, cornerRadius);
+              ctx.closePath();
+              ctx.fill();
+
+              ctx.fillStyle = "#212529";
+              ctx.font = `600 ${headerFontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+              ctx.textBaseline = "middle";
+              ctx.fillText("Summary", tableX + cellPadding, tableY + (rowHeight / 2));
+
+              let currentY = tableY + rowHeight;
+
+              // Helper function to draw a data row
+              const drawDataRow = (label: string, value: string, isMonospace: boolean = true) => {
+                ctx.fillStyle = "#495057";
+                ctx.font = `500 ${labelFontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+                ctx.textBaseline = "middle";
+                ctx.fillText(label, tableX + cellPadding, currentY + (rowHeight / 2));
+
+                ctx.fillStyle = "#212529";
+                if (isMonospace) {
+                  ctx.font = `500 ${valueFontSize}px "JetBrains Mono", "Courier New", monospace`;
+                } else {
+                  ctx.font = `500 ${valueFontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+                }
+                ctx.textAlign = "right";
+                ctx.fillText(value, tableX + tableWidth - cellPadding, currentY + (rowHeight / 2));
+                ctx.textAlign = "left";
+
+                currentY += rowHeight;
+              };
+
+              // Helper function to draw section header
+              const drawSectionHeader = (title: string) => {
+                ctx.fillStyle = "#e9ecef";
+                ctx.fillRect(tableX, currentY, tableWidth, rowHeight);
+                
+                ctx.fillStyle = "#495057";
+                ctx.font = `600 ${labelFontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+                ctx.textBaseline = "middle";
+                ctx.fillText(title, tableX + cellPadding, currentY + (rowHeight / 2));
+
+                currentY += rowHeight;
+              };
+
+              // Mass data section
+              drawDataRow("Formula:", summaryData.molecularFormula, false);
+              drawDataRow("Monoisotopic:", `${summaryData.monoisotopicMass.toFixed(4)} Da`, true);
+              drawDataRow("Avg Mol Wt:", `${summaryData.averageMolecularWeight.toFixed(4)} Da`, true);
+
+              // ESI+ Fragments section
+              if (esiPosCount > 0) {
+                drawSectionHeader("ESI+ Fragments");
+                summaryData.esiPositiveFragments.slice(0, 4).forEach((fragment) => {
+                  drawDataRow(`${fragment.name}:`, `${fragment.mz.toFixed(2)}`, true);
+                });
+              }
+
+              // ESI- Fragments section
+              if (esiNegCount > 0) {
+                drawSectionHeader("ESI- Fragments");
+                summaryData.esiNegativeFragments.slice(0, 4).forEach((fragment) => {
+                  drawDataRow(`${fragment.name}:`, `${fragment.mz.toFixed(2)}`, true);
+                });
+              }
+
+              // Adducts section
+              if (adductsCount > 0) {
+                drawSectionHeader("Adducts");
+                summaryData.adducts.slice(0, 3).forEach((adduct) => {
+                  drawDataRow(`${adduct.name}:`, `${adduct.mz.toFixed(2)}`, true);
+                });
               }
 
               ctx.restore();

@@ -1,4 +1,4 @@
-import { useState, useEffect, forwardRef, useImperativeHandle } from "react";
+import { useState, useEffect, forwardRef, useImperativeHandle, useRef } from "react";
 import { Loader2 } from "lucide-react";
 
 // TypeScript declaration for global RDKit loaded from CDN
@@ -19,6 +19,7 @@ interface MoleculeCanvasProps {
 
 export interface MoleculeCanvasRef {
   exportToPNG: () => void;
+  getSVGElement: () => SVGSVGElement | null;
 }
 
 export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>(
@@ -26,6 +27,7 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
     const [rdkit, setRdkit] = useState<any>(null);
     const [svg, setSvg] = useState<string>("");
     const [rdkitError, setRdkitError] = useState<string | null>(null);
+    const svgContainerRef = useRef<HTMLDivElement | null>(null);
 
     // Initialize RDKit module once on mount (loaded from CDN)
     useEffect(() => {
@@ -93,7 +95,7 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
       }
     }, [rdkit, smiles, onParseError]);
 
-    // Expose PNG export function via ref
+    // Expose PNG export function and SVG element getter via ref
     useImperativeHandle(ref, () => ({
       exportToPNG: () => {
         if (!svg) {
@@ -150,6 +152,12 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
         } catch (err) {
           console.error("PNG export error:", err);
         }
+      },
+      getSVGElement: () => {
+        if (!svgContainerRef.current) {
+          return null;
+        }
+        return svgContainerRef.current.querySelector("svg");
       },
     }));
 
@@ -260,6 +268,7 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
           {/* SVG molecule display */}
           {svg && !isLoading && !error && (
             <div
+              ref={svgContainerRef}
               className="w-full flex items-center justify-center transition-all duration-200"
               style={{ 
                 transform: `scale(${zoomLevel})`,

@@ -1,10 +1,13 @@
-# IUPAC Molecule Structure Drawer
+# Comprehensive Chemical Analysis System
 
 ## Overview
 
-This is a web-based scientific tool that converts IUPAC chemical names into visual molecular structure drawings. The application allows chemistry students and professionals to input chemical nomenclature and receive rendered 2D molecular structures along with chemical properties like molecular formulas, weights, and SMILES notation.
+This is a professional web-based chemical analysis platform that provides IUPAC name conversion, mass spectrometry predictions, batch processing, and comprehensive chemical data analysis. The application serves chemistry students, researchers, and professionals with tools for molecular structure visualization, MS fragmentation prediction, and compound identification from multiple input formats.
 
-The application is designed as a single-page utility tool focused on clarity and scientific precision, following Material Design principles for data-dense scientific applications.
+The system has evolved from a simple IUPAC→Structure converter into a full-featured analytical chemistry platform with three main modules:
+1. **Quick Draw** - Fast IUPAC name to structure conversion
+2. **Advanced Analysis** - Complete MS analysis with ESI+/ESI- predictions
+3. **Batch Processing** - High-throughput CSV-based compound analysis
 
 ## User Preferences
 
@@ -16,60 +19,117 @@ Preferred communication style: Simple, everyday language.
 
 **Framework**: React with TypeScript using Vite as the build tool
 
+**Routing**: Wouter for lightweight client-side routing
+- `/` - Quick Draw (original IUPAC converter)
+- `/analysis` - Advanced Analysis (full MS predictions)
+- `/batch` - Batch Processing (CSV upload and bulk analysis)
+
 **UI Component System**: 
 - Shadcn/ui component library built on Radix UI primitives
 - Tailwind CSS for styling with custom design tokens
 - "New York" style variant with neutral base color scheme
+- Recharts for data visualization (isotope patterns)
 - Design follows Material Design + Scientific Visualization Principles
 
 **State Management**:
 - TanStack Query (React Query) for server state management
-- Local React state (useState) for UI state like zoom levels and form inputs
-- No global state management library - kept intentionally simple for single-page utility
+- Real-time polling for batch job status updates (2-second intervals)
+- Local React state (useState) for UI state like zoom levels, input forms, and export states
+- No global state management library - kept simple for data-focused application
 
 **Key Design Decisions**:
-- Single-page application (SPA) with minimal routing (home + 404)
+- Multi-page SPA with sticky header navigation
 - Client-side rendering only (RSC disabled)
 - Scientific precision prioritized over visual flourish
-- Monospace fonts (JetBrains Mono) for chemical formulas and SMILES notation
+- Monospace fonts (JetBrains Mono) for chemical formulas, SMILES notation, and m/z values
 - Responsive layout with mobile-first approach
+- Professional color-coded intensity badges (high=green, medium=yellow, low=gray)
 
 ### Backend Architecture
 
 **Server Framework**: Express.js with TypeScript
 
-**API Design**: RESTful API with a single primary endpoint
-- `POST /api/convert-iupac` - Converts IUPAC names to molecular structures
+**API Design**: RESTful API with multiple specialized endpoints
+- `POST /api/convert-iupac` - Original IUPAC to SMILES converter
+- `POST /api/identify-compound` - Multi-input compound identification (name, CAS, SMILES, InChI, formula)
+- `POST /api/predict-ms` - ESI+ and ESI- mass spectrometry prediction
+- `POST /api/batch-process` - CSV file upload for batch processing
+- `GET /api/batch-status/:jobId` - Batch job status polling endpoint
 
 **Molecular Structure Conversion**:
-- Primary data source: Cactus NCI Chemical Identifier Resolver
+- Primary data source: NIH Cactus NCI Chemical Identifier Resolver
 - Fallback data source: PubChem REST API
 - Failover strategy: If Cactus fails, automatically tries PubChem
-- Returns SMILES notation plus metadata (molecular formula, weight)
+- Returns SMILES notation plus metadata (molecular formula, weight, synonyms, CAS number)
+
+**Mass Calculation Engine** (server/mass-calculator.ts):
+- Robust formula parser supporting:
+  - Simple formulas: C6H12O6
+  - Parentheses: Ca(OH)2, Fe2(SO4)3
+  - Nested parentheses: Mg(NO3)2
+  - Hydrates: CuSO4·5H2O
+- Monoisotopic mass calculation with ±0.0001 Da precision
+- Average molecular weight calculation
+- Nominal mass calculation
+- Isotope pattern generation (M, M+1, M+2, M+3 peaks)
+- Supports 25+ elements (C, H, N, O, S, P, halogens, common metals)
+
+**Fragmentation Prediction Engine** (server/fragmentation-predictor.ts):
+- ESI+ predictions: [M+H]+, [M+Na]+, [M+K]+, [M+NH4]+, neutral losses
+- ESI- predictions: [M-H]-, [M+Cl]-, [M+FA-H]-, [M+Ac-H]-, neutral losses
+- Functional group analysis for intensity prediction
+- Exact m/z calculations using precise atomic masses
 
 **Key Technical Decisions**:
-- Stateless API calls - no persistent storage required
+- Database-backed storage for compounds, analysis results, and batch jobs
 - 10-second timeout on external API calls to prevent hanging
 - Error handling with graceful degradation between data sources
+- Background batch processing using setImmediate for async execution
+- Comprehensive error handling with 400/404/500 status codes
 - ESM module format throughout
 
 ### Data Storage Solutions
 
-**Database**: Drizzle ORM configured for PostgreSQL (via Neon serverless driver)
+**Database**: PostgreSQL via Neon serverless driver with Drizzle ORM
 
-**Current State**: 
-- Database schema defined but not actively used
-- Storage layer exists as placeholder (`MemStorage` class)
-- All molecule conversions are stateless API calls
-- No user data, history, or caching persisted
+**Schema Design** (shared/schema.ts):
+1. **compounds** table:
+   - Stores identified compounds with IUPAC names, common names, CAS numbers
+   - Molecular formula, SMILES, InChI strings
+   - Calculated mass data (monoisotopic, average, nominal)
+   - Auto-incrementing serial ID
 
-**Rationale**: The application is designed as a pure conversion utility. Every IUPAC-to-structure conversion is a fresh API call to external chemistry databases. This keeps the application simple and avoids data staleness issues.
+2. **analysis_results** table:
+   - Stores MS predictions for each compound
+   - ESI+ and ESI- predicted fragments (JSONB arrays)
+   - Predicted adducts (JSONB arrays)
+   - Isotope pattern data (JSONB arrays)
+   - Foreign key to compounds table
 
-**Future Considerations**: Database infrastructure is in place for potential features like:
-- User accounts and saved molecules
-- Conversion history
-- Custom molecule libraries
-- Rate limiting and caching
+3. **batch_jobs** table:
+   - Tracks batch processing jobs with status (pending/processing/completed/failed)
+   - Progress tracking (total_compounds, processed_compounds)
+   - Input format (CSV/SDF/JSON)
+   - Results stored as JSONB array
+   - Timestamps for job lifecycle
+
+4. **fragments** table:
+   - Individual fragment records linked to analysis results
+   - Fragment type (adduct/neutral_loss/structural)
+   - m/z values and formulas
+   - Intensity predictions (high/medium/low)
+
+**Storage Layer** (server/storage.ts):
+- `IStorage` interface defining 20+ CRUD operations
+- `MemStorage` implementation for in-memory testing
+- `DbStorage` implementation for PostgreSQL persistence
+- Automatic fallback: uses database if DATABASE_URL available, otherwise memory
+
+**Data Persistence Strategy**:
+- All identified compounds stored permanently
+- MS predictions cached in database
+- Batch job results persisted for later retrieval
+- Supports up to 10,000 compounds per batch job
 
 ### Molecular Visualization
 

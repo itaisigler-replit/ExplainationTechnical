@@ -1,0 +1,52 @@
+import { Link, useLocation } from "wouter";
+import { Button } from "@/components/ui/button";
+import { Beaker } from "lucide-react";
+
+export function Header() {
+  const [location] = useLocation();
+
+  return (
+    <header className="border-b border-border bg-card/50 backdrop-blur-sm sticky top-0 z-50">
+      <div className="container mx-auto px-4">
+        <div className="flex items-center justify-between h-16">
+          <div className="flex items-center gap-2">
+            <Beaker className="w-6 h-6 text-primary" data-testid="icon-app-logo" />
+            <h1 className="text-xl font-bold text-foreground">
+              ChemDraw
+            </h1>
+          </div>
+
+          <nav className="flex items-center gap-1" data-testid="nav-main">
+            <Link href="/">
+              <Button
+                variant="ghost"
+                className={location === "/" ? "bg-accent" : ""}
+                data-testid="link-quick-draw"
+              >
+                Quick Draw
+              </Button>
+            </Link>
+            <Link href="/analysis">
+              <Button
+                variant="ghost"
+                className={location === "/analysis" ? "bg-accent" : ""}
+                data-testid="link-advanced-analysis"
+              >
+                Advanced Analysis
+              </Button>
+            </Link>
+            <Link href="/batch">
+              <Button
+                variant="ghost"
+                className={location === "/batch" ? "bg-accent" : ""}
+                data-testid="link-batch-processing"
+              >
+                Batch Processing
+              </Button>
+            </Link>
+          </nav>
+        </div>
+      </div>
+    </header>
+  );
+}

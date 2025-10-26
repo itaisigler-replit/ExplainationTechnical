@@ -1,0 +1,271 @@
+User Requirement Specification (URS)
+Title: Comprehensive Chemical Identification and IUPAC Naming System 
+
+
+
+1. Purpose
+
+The purpose of this system is to accurately identify chemical molecules, generate their correct IUPAC names, recognize common names, and provide analytical chemistry data such as monoisotopic mass, ESI fragmentation predictions, expected adducts, and image exports (PNG).
+
+
+
+2. Scope
+
+The system shall:
+
+Identify any molecule from its name, CAS number, or structure.
+Generate IUPAC and common names.
+Calculate molecular and monoisotopic masses.
+Predict common ESI+ and ESI– fragments and adducts.
+Export structure and summary data as images (PNG format).
+Function independently of CAS number availability.
+
+
+3. Functional Requirements
+
+3.1 Input Recognition
+
+The system must accept:
+
+Common names (e.g., acetone, paracetamol)
+CAS numbers (if available)
+Chemical formulas (e.g., C8H9NO2)
+SMILES / InChI strings
+Structure files (e.g., MOL, SDF)
+It shall return:
+
+Correct IUPAC name
+Recognized common/trade names
+CAS number (if known)
+Molecular formula
+
+
+3.2 Output Parameters
+
+For each valid molecule, the system shall display as a table with following columns and able to export:
+
+Parameter
+
+Description
+
+IUPAC Name
+
+Correct systematic name
+
+Common Name(s)
+
+Synonyms and trivial names
+
+CAS Number
+
+Retrieved if available
+
+Molecular Formula
+
+Empirical composition
+
+Monoisotopic Mass
+
+Exact mass (most abundant isotopes)
+
+Average Molecular Weight
+
+Weighted isotopic average
+
+SMILES / InChI
+
+Standard identifiers
+
+Predicted ESI+ Fragments
+
+Likely ions in positive mode
+
+Predicted ESI– Fragments
+
+Likely ions in negative mode
+
+Common Adducts
+
+Predicted adduct ions for both modes
+
+Isotopic Distribution (optional)
+
+Visualized isotopic pattern
+
+Structure Image (PNG)
+
+Exportable molecule structure image
+
+Summary Report (PNG / PDF / CSV)
+
+Formatted analytical summary export
+
+3.3 Mass Spectrometry Prediction
+
+3.3.1 ESI Positive Mode (ESI+)
+
+Predict likely:
+
+Fragment ions such as [M+H]+, [M+Na]+, [M+K]+, [M+NH₄]+
+Neutral losses (e.g., H₂O, CO, NH₃)
+Intensity likelihoods (if data model available)
+3.3.2 ESI Negative Mode (ESI–)
+
+Predict likely:
+
+[M–H]–, [M+Cl]–, [M+FA–H]–, [M+Ac–H]–
+Common neutral losses (e.g., CO₂, H₂O)
+3.3.3 Fragmentation and Pathways
+
+Display likely fragmentation points and fragment masses (m/z).
+Visualize fragmentation patterns if possible.
+Allow export of fragment map as PNG.
+
+
+3.4 Mass Calculation
+
+The system shall calculate:
+
+Monoisotopic mass with ±0.0001 Da precision.
+Average molecular mass.
+Nominal mass.
+Theoretical isotopic pattern (visual or numeric output).
+Example (Paracetamol):
+
+Property
+
+Value
+
+Formula
+
+C8H9NO2
+
+Monoisotopic Mass
+
+151.0633 Da
+
+[M+H]+
+
+152.0706 m/z
+
+[M–H]–
+
+150.0560 m/z
+
+ESI+ Fragments
+
+110.0, 93.0
+
+ESI– Fragments
+
+108.0
+
+Common Adducts
+
+Na+, K+, NH4+
+
+3.5 Export and Visualization
+
+The system shall support multiple export options:
+
+Export Type
+
+Description
+
+PNG Image
+
+High-resolution molecular structure and/or annotated MS summary
+
+PDF Report
+
+Full summary including structure, names, and MS data
+
+CSV / XLSX
+
+Tabular data export for batch results
+
+JSON / XML (API)
+
+Machine-readable data for integration
+
+PNG Export Specifications:
+
+Default resolution: ≥ 300 dpi.
+Options:
+Molecule only
+Molecule with annotated m/z fragments
+Summary table (mass, adducts, fragments) overlaid or included.
+Transparent or white background selectable.
+Include title block with compound name and formula.
+
+
+3.6 Batch and API Support
+
+Accept multiple molecules for processing in one batch (CSV/SDF).
+Provide REST API for automation.
+Support JSON output including URLs to exported PNG files.
+
+
+4. Performance Requirements
+
+Single molecule processing time ≤ 3 s.
+Batch: up to 10,000 compounds.
+Monoisotopic mass precision ±0.0001 Da.
+PNG export render time ≤ 2 s per molecule.
+
+
+5. Data Sources
+
+Reference chemical data from PubChem, ChemSpider, ChEBI, HMDB, and internal name dictionaries.
+ESI fragmentation rules derived from NIST or mzCloud.
+
+
+6. Error Handling
+
+Invalid input → “Structure not recognized” or “Invalid SMILES.”
+No data → “Compound not found in database.”
+MS prediction failure → “Unable to predict fragmentation pattern.”
+PNG export failure → “Image generation error: please retry.”
+
+
+7. User Interface
+
+Web-based or desktop GUI.
+Structure drawing panel (e.g., MarvinJS, RDKit, or ChemDoodle).
+Tabs for:
+Structure & Formula
+IUPAC & Common Names
+Mass & Fragments
+PNG / Report Export
+Visualization options for isotopic and fragment distribution.
+
+
+8. Security
+
+Local or cloud deployment options.
+No external data sharing without user consent.
+Compliance with data protection (GDPR-ready).
+
+
+9. Quality Assurance
+
+IUPAC naming accuracy ≥ 99%.
+Validation against multiple chemical databases.
+Test results cross-verified by manual chemist review.
+
+
+10. Limitations
+
+Fragment predictions approximate; real spectra may vary by instrument.
+Large biomolecules (>10 kDa) not fully supported.
+PNG export limited to molecules < 5000 atoms for rendering efficiency.
+
+
+✅ Summary of Key Deliverables
+
+Recognize molecule by name, CAS, or structure.
+Output IUPAC, formula, and identifiers.
+Compute monoisotopic and molecular mass.
+Predict ESI+ / ESI– fragments and adducts.
+Export structure and analysis summary as PNG (and other formats).
+Support batch processing and API access.

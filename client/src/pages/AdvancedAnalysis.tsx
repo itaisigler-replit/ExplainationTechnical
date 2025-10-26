@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,6 +8,10 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { MoleculeCanvas, MoleculeCanvasRef } from "@/components/MoleculeCanvas";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
@@ -57,8 +61,15 @@ export default function AdvancedAnalysis() {
   const [inputValue, setInputValue] = useState("");
   const [compoundData, setCompoundData] = useState<CompoundData | null>(null);
   const [analysisData, setAnalysisData] = useState<AnalysisData | null>(null);
+  const [rdkitReady, setRdkitReady] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
   const [exportingPDF, setExportingPDF] = useState(false);
+  const [pngExportDialogOpen, setPngExportDialogOpen] = useState(false);
+  const [pngExportOptions, setPngExportOptions] = useState({
+    dpi: "300",
+    transparentBackground: false,
+    includeTitleBlock: true,
+  });
 
   const identifyMutation = useMutation<IdentifyCompoundResponse, Error, { inputType: InputType; inputValue: string }>({
     mutationFn: async ({ inputType, inputValue }) => {
@@ -145,8 +156,19 @@ export default function AdvancedAnalysis() {
   };
 
   const handleExportPNG = () => {
-    if (canvasRef.current) {
-      canvasRef.current.exportToPNG();
+    if (canvasRef.current && compoundData) {
+      canvasRef.current.exportToPNG({
+        dpi: parseInt(pngExportOptions.dpi),
+        transparentBackground: pngExportOptions.transparentBackground,
+        includeTitleBlock: pngExportOptions.includeTitleBlock,
+        compoundName: compoundData.iupac_name,
+        molecularFormula: compoundData.molecular_formula,
+      });
+      setPngExportDialogOpen(false);
+      toast({
+        title: "PNG Exported",
+        description: `Molecule structure exported at ${pngExportOptions.dpi} DPI`,
+      });
     }
   };
 
@@ -236,6 +258,20 @@ export default function AdvancedAnalysis() {
 
   const isLoading = identifyMutation.isPending || predictMsMutation.isPending;
 
+  // Preload RDKit WASM when page mounts for faster first analysis
+  useEffect(() => {
+    // Small delay to let the component mount and ref become available
+    const timer = setTimeout(() => {
+      if (canvasRef.current) {
+        canvasRef.current.initializeRDKit()
+          .then(() => setRdkitReady(true))
+          .catch(() => setRdkitReady(false));
+      }
+    }, 100);
+    
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <div className="min-h-screen bg-background" data-testid="page-advanced-analysis">
       <div className="container mx-auto px-4 py-12">
@@ -277,11 +313,16 @@ export default function AdvancedAnalysis() {
                   </div>
                   <Button
                     onClick={handleAnalyze}
-                    disabled={isLoading || !inputValue.trim()}
+                    disabled={!rdkitReady || isLoading || !inputValue.trim()}
                     className="w-full"
                     data-testid="button-analyze-compound"
                   >
-                    {isLoading ? (
+                    {!rdkitReady ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Initializing renderer...
+                      </>
+                    ) : isLoading ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         Analyzing...
@@ -325,6 +366,18 @@ export default function AdvancedAnalysis() {
               <Skeleton className="h-96 w-full" />
             </div>
           )}
+
+          {/* Hidden MoleculeCanvas for RDKit preloading - always rendered for initialization */}
+          <div className="hidden">
+            <MoleculeCanvas
+              ref={canvasRef}
+              smiles={null}
+              isLoading={false}
+              error={null}
+              transparentBackground={false}
+              zoomLevel={1}
+            />
+          </div>
 
           {compoundData && !isLoading && (
             <div className="space-y-6">
@@ -582,8 +635,8 @@ export default function AdvancedAnalysis() {
                     </CardHeader>
                     <CardContent>
                       <div data-testid="molecule-canvas-advanced">
+                        {/* Visible MoleculeCanvas with compound data */}
                         <MoleculeCanvas
-                          ref={canvasRef}
                           smiles={compoundData.smiles}
                           isLoading={false}
                           error={null}
@@ -599,10 +652,103 @@ export default function AdvancedAnalysis() {
                       <FileJson className="mr-2 h-4 w-4" />
                       Export as JSON
                     </Button>
-                    <Button onClick={handleExportPNG} variant="outline" className="flex-1" data-testid="button-export-png">
-                      <Download className="mr-2 h-4 w-4" />
-                      Export Structure as PNG
-                    </Button>
+                    
+                    <Dialog open={pngExportDialogOpen} onOpenChange={setPngExportDialogOpen}>
+                      <DialogTrigger asChild>
+                        <Button variant="outline" className="flex-1" data-testid="button-export-png">
+                          <Download className="mr-2 h-4 w-4" />
+                          Export Structure as PNG
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent className="sm:max-w-md" data-testid="dialog-png-export">
+                        <DialogHeader>
+                          <DialogTitle>PNG Export Options</DialogTitle>
+                          <DialogDescription>
+                            Customize your molecular structure export with high-resolution output
+                          </DialogDescription>
+                        </DialogHeader>
+                        
+                        <div className="space-y-6 py-4">
+                          <div className="space-y-4">
+                            <Label className="text-base font-semibold">Resolution (DPI)</Label>
+                            <RadioGroup
+                              value={pngExportOptions.dpi}
+                              onValueChange={(value) =>
+                                setPngExportOptions({ ...pngExportOptions, dpi: value })
+                              }
+                              data-testid="radio-group-dpi"
+                            >
+                              <div className="flex items-center space-x-3">
+                                <RadioGroupItem value="300" id="dpi-300" data-testid="radio-dpi-300" />
+                                <Label htmlFor="dpi-300" className="font-normal cursor-pointer">
+                                  300 DPI (Standard - Recommended)
+                                </Label>
+                              </div>
+                              <div className="flex items-center space-x-3">
+                                <RadioGroupItem value="600" id="dpi-600" data-testid="radio-dpi-600" />
+                                <Label htmlFor="dpi-600" className="font-normal cursor-pointer">
+                                  600 DPI (High Quality)
+                                </Label>
+                              </div>
+                              <div className="flex items-center space-x-3">
+                                <RadioGroupItem value="1200" id="dpi-1200" data-testid="radio-dpi-1200" />
+                                <Label htmlFor="dpi-1200" className="font-normal cursor-pointer">
+                                  1200 DPI (Publication Quality)
+                                </Label>
+                              </div>
+                            </RadioGroup>
+                          </div>
+
+                          <div className="flex items-center justify-between space-x-2">
+                            <Label htmlFor="transparent-bg" className="font-normal cursor-pointer">
+                              Transparent Background
+                            </Label>
+                            <Switch
+                              id="transparent-bg"
+                              checked={pngExportOptions.transparentBackground}
+                              onCheckedChange={(checked) =>
+                                setPngExportOptions({ ...pngExportOptions, transparentBackground: checked })
+                              }
+                              data-testid="switch-transparent-bg"
+                            />
+                          </div>
+
+                          <div className="flex items-center justify-between space-x-2">
+                            <div className="flex flex-col space-y-1">
+                              <Label htmlFor="title-block" className="font-normal cursor-pointer">
+                                Include Title Block
+                              </Label>
+                              <p className="text-sm text-muted-foreground">
+                                Add compound name and molecular formula
+                              </p>
+                            </div>
+                            <Checkbox
+                              id="title-block"
+                              checked={pngExportOptions.includeTitleBlock}
+                              onCheckedChange={(checked) =>
+                                setPngExportOptions({ ...pngExportOptions, includeTitleBlock: !!checked })
+                              }
+                              data-testid="checkbox-title-block"
+                            />
+                          </div>
+                        </div>
+
+                        <DialogFooter className="gap-2">
+                          <Button
+                            variant="outline"
+                            onClick={() => setPngExportDialogOpen(false)}
+                            data-testid="button-cancel-export"
+                          >
+                            Cancel
+                          </Button>
+                          <Button onClick={handleExportPNG} data-testid="button-confirm-export">
+                            <Download className="mr-2 h-4 w-4" />
+                            Export PNG
+                          </Button>
+                        </DialogFooter>
+                      </DialogContent>
+                    </Dialog>
+
                     <Button
                       onClick={handleExportPDF}
                       disabled={exportingPDF}

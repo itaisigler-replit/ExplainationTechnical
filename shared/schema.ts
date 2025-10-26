@@ -292,3 +292,68 @@ export const batchStatusResponseSchema = z.object({
 
 export type BatchProcessResponse = z.infer<typeof batchProcessResponseSchema>;
 export type BatchStatusResponse = z.infer<typeof batchStatusResponseSchema>;
+
+// ============================================================================
+// REST API v1 ENDPOINTS (for automation)
+// ============================================================================
+
+// Analyze Compound API (GET /api/v1/analyze/:identifier)
+export const analyzeCompoundQuerySchema = z.object({
+  type: z.enum(["name", "smiles", "inchi", "cas", "formula"]).optional(),
+});
+
+export const analyzeCompoundResponseSchema = z.object({
+  success: z.boolean(),
+  compound: z.object({
+    iupac_name: z.string(),
+    common_names: z.array(z.string()),
+    cas_number: z.string().nullable(),
+    molecular_formula: z.string(),
+    smiles: z.string(),
+    inchi: z.string().nullable(),
+    monoisotopic_mass: z.number(),
+    average_molecular_weight: z.number(),
+    nominal_mass: z.number(),
+  }).optional(),
+  analysis: z.object({
+    esi_positive: z.array(z.object({
+      name: z.string(),
+      mz: z.number(),
+      formula: z.string(),
+      intensity: z.string(),
+    })),
+    esi_negative: z.array(z.object({
+      name: z.string(),
+      mz: z.number(),
+      formula: z.string(),
+      intensity: z.string(),
+    })),
+    isotope_pattern: z.array(z.object({
+      mz: z.number(),
+      abundance: z.number(),
+    })),
+  }).optional(),
+  error: z.string().optional(),
+});
+
+export type AnalyzeCompoundQuery = z.infer<typeof analyzeCompoundQuerySchema>;
+export type AnalyzeCompoundResponse = z.infer<typeof analyzeCompoundResponseSchema>;
+
+// Batch Analysis API (POST /api/v1/batch)
+export const batchAnalysisRequestSchema = z.object({
+  compounds: z.array(z.object({
+    identifier: z.string().min(1, "Identifier is required"),
+    type: z.enum(["name", "smiles", "inchi", "cas", "formula"], {
+      errorMap: () => ({ message: "Type must be one of: name, smiles, inchi, cas, formula" })
+    }),
+  })).min(1, "At least one compound is required").max(10000, "Maximum 10,000 compounds allowed"),
+});
+
+export const batchAnalysisResponseSchema = z.object({
+  success: z.boolean(),
+  job_id: z.number().optional(),
+  error: z.string().optional(),
+});
+
+export type BatchAnalysisRequest = z.infer<typeof batchAnalysisRequestSchema>;
+export type BatchAnalysisResponse = z.infer<typeof batchAnalysisResponseSchema>;

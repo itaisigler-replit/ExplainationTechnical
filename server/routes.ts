@@ -11,6 +11,10 @@ import {
   type PredictMsResponse,
   type BatchProcessResponse,
   type BatchStatusResponse,
+  analyzeCompoundQuerySchema,
+  type AnalyzeCompoundResponse,
+  batchAnalysisRequestSchema,
+  type BatchAnalysisResponse,
 } from "@shared/schema";
 import { storage } from "./storage";
 import { 
@@ -43,7 +47,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           headers: {
             'User-Agent': 'IUPAC-Molecule-Drawer/1.0',
           },
-          signal: AbortSignal.timeout(10000),
+          signal: AbortSignal.timeout(4000),
         });
 
         if (cactusResponse.ok) {
@@ -65,7 +69,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             headers: {
               'User-Agent': 'IUPAC-Molecule-Drawer/1.0',
             },
-            signal: AbortSignal.timeout(10000),
+            signal: AbortSignal.timeout(4000),
           });
 
           if (pubchemResponse.ok) {
@@ -90,7 +94,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             headers: {
               'User-Agent': 'IUPAC-Molecule-Drawer/1.0',
             },
-            signal: AbortSignal.timeout(10000),
+            signal: AbortSignal.timeout(4000),
           });
 
           if (pubchemResponse.ok) {
@@ -156,7 +160,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const pubchemUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/smiles/${encodeURIComponent(smiles)}/property/IUPACName,InChI/JSON`;
       const response = await fetch(pubchemUrl, {
         headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(4000),
       });
 
       if (!response.ok) {
@@ -173,7 +177,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       try {
         const synResponse = await fetch(synonymUrl, {
           headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-          signal: AbortSignal.timeout(10000),
+          signal: AbortSignal.timeout(4000),
         });
 
         if (synResponse.ok) {
@@ -204,75 +208,119 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const input = identifyCompoundRequestSchema.parse(req.body);
       
-      let smiles: string | null = null;
-      let molecularFormula: string | null = null;
-      let iupacName: string | null = null;
+      // Wrap entire lookup in 3-second timeout
+      const lookupPromise = (async () => {
+        let smiles: string | null = null;
+        let molecularFormula: string | null = null;
+        let iupacName: string | null = null;
 
-      // If SMILES provided directly, use it
-      if (input.smiles) {
-        smiles = input.smiles;
-      }
-
-      // If InChI provided, convert to SMILES via PubChem
-      if (!smiles && input.inchi) {
-        try {
-          const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/inchi/property/CanonicalSMILES,MolecularFormula,IUPACName/JSON`;
-          const response = await fetch(url, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/x-www-form-urlencoded',
-              'User-Agent': 'IUPAC-Molecule-Drawer/1.0',
-            },
-            body: `inchi=${encodeURIComponent(input.inchi)}`,
-            signal: AbortSignal.timeout(10000),
-          });
-
-          if (response.ok) {
-            const data = await response.json();
-            const props = data.PropertyTable?.Properties?.[0];
-            if (props?.CanonicalSMILES) {
-              smiles = props.CanonicalSMILES;
-              molecularFormula = props.MolecularFormula;
-              iupacName = props.IUPACName;
-            }
-          }
-        } catch (err) {
-          console.log("Error converting InChI:", err);
-        }
-      }
-
-      // If name or CAS provided, use existing logic from convert-iupac
-      if (!smiles && (input.name || input.cas)) {
-        const searchTerm = input.name || input.cas!;
-        
-        try {
-          const cactusUrl = `https://cactus.nci.nih.gov/chemical/structure/${encodeURIComponent(searchTerm)}/smiles`;
-          const cactusResponse = await fetch(cactusUrl, {
-            headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-            signal: AbortSignal.timeout(10000),
-          });
-
-          if (cactusResponse.ok) {
-            const text = await cactusResponse.text();
-            const cleanSmiles = text.trim().split('\n')[0];
-            if (cleanSmiles && !cleanSmiles.toLowerCase().includes('error')) {
-              smiles = cleanSmiles;
-            }
-          }
-        } catch (err) {
-          console.log("Cactus API failed, trying PubChem...");
+        // If SMILES provided directly, use it
+        if (input.smiles) {
+          smiles = input.smiles;
         }
 
-        if (!smiles) {
+        // If InChI, name, or CAS provided, run parallel lookups
+        if (!smiles && (input.inchi || input.name || input.cas)) {
+          const searchTerm = input.inchi || input.name || input.cas!;
+          
+          // Create parallel API call promises
+          const cactusPromise = (async () => {
+            try {
+              const cactusUrl = `https://cactus.nci.nih.gov/chemical/structure/${encodeURIComponent(searchTerm)}/smiles`;
+              const response = await fetch(cactusUrl, {
+                headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
+                signal: AbortSignal.timeout(2500),
+              });
+
+              if (response.ok) {
+                const text = await response.text();
+                const cleanSmiles = text.trim().split('\n')[0];
+                if (cleanSmiles && !cleanSmiles.toLowerCase().includes('error')) {
+                  return { source: 'cactus', smiles: cleanSmiles, molecularFormula: null, iupacName: null };
+                }
+              }
+              return null;
+            } catch (err) {
+              console.log("Cactus API failed:", err);
+              return null;
+            }
+          })();
+
+          const pubchemPromise = (async () => {
+            try {
+              let url: string;
+              let fetchOptions: RequestInit;
+
+              if (input.inchi) {
+                url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/inchi/property/CanonicalSMILES,MolecularFormula,IUPACName/JSON`;
+                fetchOptions = {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'User-Agent': 'IUPAC-Molecule-Drawer/1.0',
+                  },
+                  body: `inchi=${encodeURIComponent(input.inchi)}`,
+                  signal: AbortSignal.timeout(2500),
+                };
+              } else {
+                url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(searchTerm)}/property/CanonicalSMILES,MolecularFormula,IUPACName/JSON`;
+                fetchOptions = {
+                  headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
+                  signal: AbortSignal.timeout(2500),
+                };
+              }
+
+              const response = await fetch(url, fetchOptions);
+
+              if (response.ok) {
+                const data = await response.json();
+                const props = data.PropertyTable?.Properties?.[0];
+                if (props?.CanonicalSMILES) {
+                  return { 
+                    source: 'pubchem', 
+                    smiles: props.CanonicalSMILES, 
+                    molecularFormula: props.MolecularFormula,
+                    iupacName: props.IUPACName 
+                  };
+                }
+              }
+              return null;
+            } catch (err) {
+              console.log("PubChem API failed:", err);
+              return null;
+            }
+          })();
+
+          // Run both APIs in parallel and get first successful result
+          const results = await Promise.allSettled([cactusPromise, pubchemPromise]);
+          
+          // Find first successful result
+          for (const result of results) {
+            if (result.status === 'fulfilled' && result.value) {
+              smiles = result.value.smiles;
+              molecularFormula = result.value.molecularFormula;
+              iupacName = result.value.iupacName;
+              break;
+            }
+          }
+        }
+
+        // If formula provided, try quick PubChem lookup (but skip if it takes too long)
+        // Formula-only mode doesn't strictly need compound identification
+        if (!smiles && input.formula) {
           try {
-            const pubchemUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(searchTerm)}/property/CanonicalSMILES,MolecularFormula,IUPACName/JSON`;
-            const pubchemResponse = await fetch(pubchemUrl, {
+            const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/formula/${encodeURIComponent(input.formula)}/property/CanonicalSMILES,MolecularFormula,IUPACName/JSON?MaxRecords=1`;
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 2000); // Only 2s for formula lookup
+            
+            const response = await fetch(url, {
               headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-              signal: AbortSignal.timeout(10000),
+              signal: controller.signal,
             });
+            clearTimeout(timeoutId);
 
-            if (pubchemResponse.ok) {
-              const data = await pubchemResponse.json();
+            if (response.ok) {
+              const data = await response.json();
               const props = data.PropertyTable?.Properties?.[0];
               if (props?.CanonicalSMILES) {
                 smiles = props.CanonicalSMILES;
@@ -281,138 +329,121 @@ export async function registerRoutes(app: Express): Promise<Server> {
               }
             }
           } catch (err) {
-            console.log("PubChem API failed:", err);
+            console.log("Formula lookup timed out or failed (continuing with formula-only mode):", err);
+            // Continue - we'll use formula-only mode
           }
         }
-      }
 
-      // If formula provided, search PubChem by formula
-      if (!smiles && input.formula) {
-        try {
-          const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/formula/${encodeURIComponent(input.formula)}/property/CanonicalSMILES,MolecularFormula,IUPACName/JSON`;
-          const response = await fetch(url, {
-            headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-            signal: AbortSignal.timeout(10000),
-          });
+        // If we have a formula but no SMILES, allow "formula-only" mode
+        if (!smiles && !input.formula) {
+          throw new Error("Unable to identify compound. Please check your input and try again.");
+        }
 
-          if (response.ok) {
-            const data = await response.json();
-            const props = data.PropertyTable?.Properties?.[0];
-            if (props?.CanonicalSMILES) {
-              smiles = props.CanonicalSMILES;
-              molecularFormula = props.MolecularFormula;
-              iupacName = props.IUPACName;
+        // Get molecular formula if not already fetched
+        if (!molecularFormula && smiles) {
+          try {
+            const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/smiles/${encodeURIComponent(smiles)}/property/MolecularFormula,IUPACName/JSON`;
+            const response = await fetch(url, {
+              headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
+              signal: AbortSignal.timeout(2000),
+            });
+
+            if (response.ok) {
+              const data = await response.json();
+              const props = data.PropertyTable?.Properties?.[0];
+              molecularFormula = props?.MolecularFormula;
+              iupacName = iupacName || props?.IUPACName;
             }
+          } catch (err) {
+            console.log("Could not fetch molecular formula");
           }
-        } catch (err) {
-          console.log("Error searching by formula:", err);
         }
-      }
 
-      if (!smiles) {
-        const response: IdentifyCompoundResponse = {
-          success: false,
-          error: "Unable to identify compound. Please check your input and try again.",
-        };
-        return res.status(200).json(response);
-      }
+        // Use input formula if we couldn't fetch it
+        if (!molecularFormula && input.formula) {
+          molecularFormula = input.formula;
+        }
 
-      // Get molecular formula if not already fetched
-      if (!molecularFormula) {
+        if (!molecularFormula) {
+          throw new Error("Could not determine molecular formula for this compound.");
+        }
+
+        // Calculate masses with error handling
+        let monoisotopicMass: number;
+        let averageMolecularWeight: number;
+        let nominalMass: number;
+        
         try {
-          const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/smiles/${encodeURIComponent(smiles)}/property/MolecularFormula,IUPACName/JSON`;
-          const response = await fetch(url, {
-            headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-            signal: AbortSignal.timeout(10000),
-          });
-
-          if (response.ok) {
-            const data = await response.json();
-            const props = data.PropertyTable?.Properties?.[0];
-            molecularFormula = props?.MolecularFormula;
-            iupacName = iupacName || props?.IUPACName;
-          }
-        } catch (err) {
-          console.log("Could not fetch molecular formula");
+          monoisotopicMass = calculateMonoisotopicMass(molecularFormula);
+          averageMolecularWeight = calculateAverageMolecularWeight(molecularFormula);
+          nominalMass = calculateNominalMass(molecularFormula);
+        } catch (massError: any) {
+          throw new Error(`Mass calculation failed: ${massError.message}`);
         }
-      }
 
-      if (!molecularFormula) {
-        const response: IdentifyCompoundResponse = {
-          success: false,
-          error: "Could not determine molecular formula for this compound.",
+        // Enrich with additional data (only if we have SMILES)
+        const enrichedData = smiles 
+          ? await enrichCompoundData(smiles)
+          : { commonNames: [], casNumber: null, inchi: null };
+
+        // Store in database
+        let compound;
+        try {
+          console.log("About to create compound with data:", {
+            iupacName: iupacName || input.name || "Unknown",
+            hasCommonNames: enrichedData.commonNames.length,
+            casNumber: enrichedData.casNumber || input.cas || null,
+            molecularFormula,
+            smiles: smiles ? smiles.substring(0, 20) : "N/A",
+            monoisotopicMass,
+            averageMolecularWeight,
+            nominalMass,
+          });
+          
+          compound = await storage.createCompound({
+            iupacName: iupacName || input.name || `Formula: ${molecularFormula}`,
+            commonNames: enrichedData.commonNames,
+            casNumber: enrichedData.casNumber || input.cas || null,
+            molecularFormula,
+            smiles: smiles || "N/A",
+            inchi: enrichedData.inchi || input.inchi || null,
+            monoisotopicMass,
+            averageMolecularWeight,
+            nominalMass,
+          });
+          
+          console.log("Compound created, result:", compound);
+        } catch (dbErr) {
+          console.error("Database error creating compound:", dbErr);
+          throw dbErr;
+        }
+
+        return {
+          success: true,
+          compound: {
+            id: compound.id,
+            iupac_name: compound.iupacName,
+            common_names: compound.commonNames,
+            cas_number: compound.casNumber,
+            molecular_formula: compound.molecularFormula,
+            smiles: compound.smiles,
+            inchi: compound.inchi,
+            monoisotopic_mass: parseFloat(compound.monoisotopicMass),
+            average_molecular_weight: parseFloat(compound.averageMolecularWeight),
+            nominal_mass: compound.nominalMass,
+          },
         };
-        return res.status(200).json(response);
-      }
+      })();
 
-      // Calculate masses with error handling
-      let monoisotopicMass: number;
-      let averageMolecularWeight: number;
-      let nominalMass: number;
+      // Create timeout promise (3 seconds)
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("Request timeout: Operation took longer than 3 seconds")), 3000);
+      });
+
+      // Race between lookup and timeout
+      const result = await Promise.race([lookupPromise, timeoutPromise]) as IdentifyCompoundResponse;
       
-      try {
-        monoisotopicMass = calculateMonoisotopicMass(molecularFormula);
-        averageMolecularWeight = calculateAverageMolecularWeight(molecularFormula);
-        nominalMass = calculateNominalMass(molecularFormula);
-      } catch (massError: any) {
-        return res.status(400).json({
-          success: false,
-          error: `Mass calculation failed: ${massError.message}`,
-        });
-      }
-
-      // Enrich with additional data
-      const enrichedData = await enrichCompoundData(smiles);
-
-      // Store in database
-      let compound;
-      try {
-        console.log("About to create compound with data:", {
-          iupacName: iupacName || input.name || "Unknown",
-          hasCommonNames: enrichedData.commonNames.length,
-          casNumber: enrichedData.casNumber || input.cas || null,
-          molecularFormula,
-          smiles: smiles.substring(0, 20),
-          monoisotopicMass,
-          averageMolecularWeight,
-          nominalMass,
-        });
-        
-        compound = await storage.createCompound({
-          iupacName: iupacName || input.name || "Unknown",
-          commonNames: enrichedData.commonNames,
-          casNumber: enrichedData.casNumber || input.cas || null,
-          molecularFormula,
-          smiles,
-          inchi: enrichedData.inchi || input.inchi || null,
-          monoisotopicMass,
-          averageMolecularWeight,
-          nominalMass,
-        });
-        
-        console.log("Compound created, result:", compound);
-      } catch (dbErr) {
-        console.error("Database error creating compound:", dbErr);
-        throw dbErr;
-      }
-
-      const response: IdentifyCompoundResponse = {
-        success: true,
-        compound: {
-          id: compound.id,
-          iupac_name: compound.iupacName,
-          common_names: compound.commonNames,
-          cas_number: compound.casNumber,
-          molecular_formula: compound.molecularFormula,
-          smiles: compound.smiles,
-          inchi: compound.inchi,
-          monoisotopic_mass: parseFloat(compound.monoisotopicMass),
-          average_molecular_weight: parseFloat(compound.averageMolecularWeight),
-          nominal_mass: compound.nominalMass,
-        },
-      };
-
-      res.json(response);
+      res.json(result);
     } catch (err) {
       if (err instanceof z.ZodError) {
         return res.status(400).json({
@@ -422,6 +453,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       console.error("Error identifying compound:", err);
+      
+      // Handle timeout errors
+      if (err instanceof Error && err.message.includes("timeout")) {
+        return res.status(408).json({
+          success: false,
+          error: err.message,
+        });
+      }
+
+      // Handle other errors with appropriate messages
+      if (err instanceof Error) {
+        return res.status(200).json({
+          success: false,
+          error: err.message,
+        });
+      }
+
       res.status(500).json({
         success: false,
         error: "An unexpected error occurred while identifying the compound.",
@@ -535,6 +583,284 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ============================================================================
+  // REST API ENDPOINTS FOR AUTOMATION (per URS Section 3.6)
+  // Note: Using /api/automation/* instead of /api/v1/* due to Vite middleware conflicts
+  // ============================================================================
+
+  /**
+   * GET /api/automation/analyze/:identifier (alias: /api/v1/analyze/:identifier)
+   * Single compound analysis endpoint that returns full compound data and MS predictions.
+   * 
+   * Path Parameters:
+   *   - identifier: compound identifier (name, SMILES, InChI, CAS, or formula)
+   * 
+   * Query Parameters:
+   *   - type: optional type hint (name|smiles|inchi|cas|formula)
+   * 
+   * Returns:
+   *   - JSON with compound information and complete MS analysis (ESI+, ESI-, isotope pattern)
+   * 
+   * Example: GET /api/v1/analyze/aspirin?type=name
+   */
+  app.get("/api/automation/analyze/:identifier", async (req, res) => {
+    try {
+      const { identifier } = req.params;
+      const queryParams = analyzeCompoundQuerySchema.parse(req.query);
+      
+      if (!identifier) {
+        return res.status(400).json({
+          success: false,
+          error: "Identifier parameter is required.",
+        } as AnalyzeCompoundResponse);
+      }
+
+      // Build input object based on type parameter
+      const input: any = {};
+      const type = queryParams.type;
+      
+      if (type === 'name') {
+        input.name = identifier;
+      } else if (type === 'smiles') {
+        input.smiles = identifier;
+      } else if (type === 'inchi') {
+        input.inchi = identifier;
+      } else if (type === 'cas') {
+        input.cas = identifier;
+      } else if (type === 'formula') {
+        input.formula = identifier;
+      } else {
+        // Auto-detect type based on identifier format
+        if (identifier.startsWith('InChI=')) {
+          input.inchi = identifier;
+        } else if (/^\d{2,7}-\d{2}-\d$/.test(identifier)) {
+          input.cas = identifier;
+        } else if (/^[A-Z][a-z0-9]*(\d+[A-Z][a-z0-9]*)*$/.test(identifier)) {
+          input.formula = identifier;
+        } else if (/^[A-Z@\[\]\(\)=#\-\+\\\/0-9]+$/.test(identifier) && identifier.length > 3) {
+          input.smiles = identifier;
+        } else {
+          input.name = identifier;
+        }
+      }
+
+      // Identify compound using existing logic
+      const identifyResult = await identifyCompoundInternal(input);
+      
+      if (!identifyResult.success || !identifyResult.compound) {
+        return res.status(200).json({
+          success: false,
+          error: identifyResult.error || "Unable to identify compound.",
+        } as AnalyzeCompoundResponse);
+      }
+
+      const compound = identifyResult.compound;
+      const molecularWeight = compound.monoisotopic_mass;
+      
+      // Predict MS fragments for ESI positive
+      let esiPositiveFragments: any[] = [];
+      try {
+        const fragments = predictESIPositiveFragments(
+          compound.smiles,
+          molecularWeight,
+          compound.molecular_formula
+        );
+        esiPositiveFragments = fragments.map(f => ({
+          name: f.name,
+          mz: f.mz,
+          formula: f.formula,
+          intensity: f.intensity,
+        }));
+      } catch (err) {
+        console.error("Error predicting ESI positive fragments:", err);
+      }
+
+      // Predict MS fragments for ESI negative
+      let esiNegativeFragments: any[] = [];
+      try {
+        const fragments = predictESINegativeFragments(
+          compound.smiles,
+          molecularWeight,
+          compound.molecular_formula
+        );
+        esiNegativeFragments = fragments.map(f => ({
+          name: f.name,
+          mz: f.mz,
+          formula: f.formula,
+          intensity: f.intensity,
+        }));
+      } catch (err) {
+        console.error("Error predicting ESI negative fragments:", err);
+      }
+
+      // Generate isotope pattern
+      let isotopePattern: any[] = [];
+      try {
+        isotopePattern = generateIsotopePattern(compound.molecular_formula);
+      } catch (err) {
+        console.error("Error generating isotope pattern:", err);
+      }
+
+      const response: AnalyzeCompoundResponse = {
+        success: true,
+        compound: {
+          iupac_name: compound.iupac_name,
+          common_names: compound.common_names,
+          cas_number: compound.cas_number,
+          molecular_formula: compound.molecular_formula,
+          smiles: compound.smiles,
+          inchi: compound.inchi,
+          monoisotopic_mass: compound.monoisotopic_mass,
+          average_molecular_weight: compound.average_molecular_weight,
+          nominal_mass: compound.nominal_mass,
+        },
+        analysis: {
+          esi_positive: esiPositiveFragments,
+          esi_negative: esiNegativeFragments,
+          isotope_pattern: isotopePattern,
+        },
+      };
+
+      res.json(response);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          success: false,
+          error: "Invalid request: " + err.errors.map(e => e.message).join(", "),
+        } as AnalyzeCompoundResponse);
+      }
+
+      console.error("Error analyzing compound:", err);
+      res.status(500).json({
+        success: false,
+        error: "An unexpected error occurred while analyzing the compound.",
+      } as AnalyzeCompoundResponse);
+    }
+  });
+
+  /**
+   * POST /api/automation/batch (alias: /api/v1/batch)
+   * Batch compound analysis endpoint with JSON input.
+   * Processes up to 10,000 compounds asynchronously.
+   * 
+   * Request Body:
+   *   - compounds: array of { identifier: string, type: string }
+   *   - type must be one of: name, smiles, inchi, cas, formula
+   * 
+   * Returns:
+   *   - job_id: number for polling status via GET /api/batch-status/:jobId
+   * 
+   * Example: POST /api/automation/batch
+   *   { "compounds": [{"identifier": "aspirin", "type": "name"}, ...] }
+   */
+  app.post("/api/automation/batch", async (req, res) => {
+    try {
+      const { compounds } = batchAnalysisRequestSchema.parse(req.body);
+
+      // Create batch job
+      const batchJob = await storage.createBatchJob({
+        status: "pending",
+        totalCompounds: compounds.length,
+        processedCompounds: 0,
+        inputFormat: "json",
+        results: [],
+      });
+
+      const response: BatchAnalysisResponse = {
+        success: true,
+        job_id: batchJob.id,
+      };
+
+      res.json(response);
+
+      // Process batch asynchronously
+      setImmediate(async () => {
+        try {
+          await storage.updateBatchJob(batchJob.id, { status: "processing" });
+          
+          const results: any[] = [];
+
+          for (let i = 0; i < compounds.length; i++) {
+            const { identifier, type } = compounds[i];
+            
+            try {
+              // Build input object based on type
+              const input: any = {};
+              if (type === 'name') input.name = identifier;
+              else if (type === 'cas') input.cas = identifier;
+              else if (type === 'smiles') input.smiles = identifier;
+              else if (type === 'inchi') input.inchi = identifier;
+              else if (type === 'formula') input.formula = identifier;
+
+              // Identify compound
+              const result = await identifyCompoundInternal(input);
+
+              if (result.success && result.compound) {
+                results.push({
+                  identifier,
+                  type,
+                  compound_id: result.compound.id,
+                  success: true,
+                  iupac_name: result.compound.iupac_name,
+                  molecular_formula: result.compound.molecular_formula,
+                  monoisotopic_mass: result.compound.monoisotopic_mass,
+                });
+              } else {
+                results.push({
+                  identifier,
+                  type,
+                  compound_id: null,
+                  success: false,
+                  error: result.error || "Unknown error"
+                });
+              }
+            } catch (err) {
+              results.push({
+                identifier,
+                type,
+                compound_id: null,
+                success: false,
+                error: err instanceof Error ? err.message : "Unknown error"
+              });
+            }
+
+            // Update progress
+            await storage.updateBatchJob(batchJob.id, {
+              processedCompounds: i + 1,
+            });
+          }
+
+          // Mark as completed
+          await storage.updateBatchJob(batchJob.id, {
+            status: "completed",
+            processedCompounds: compounds.length,
+            results,
+            completedAt: new Date(),
+          });
+        } catch (err) {
+          console.error("Error in batch processing:", err);
+          await storage.updateBatchJob(batchJob.id, {
+            status: "failed",
+            errorMessage: err instanceof Error ? err.message : "Unknown error",
+          });
+        }
+      });
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          success: false,
+          error: "Invalid request: " + err.errors.map(e => e.message).join(", "),
+        } as BatchAnalysisResponse);
+      }
+
+      console.error("Error processing batch:", err);
+      res.status(500).json({
+        success: false,
+        error: "An unexpected error occurred while processing the batch.",
+      } as BatchAnalysisResponse);
+    }
+  });
+
   // Helper function to identify a compound
   async function identifyCompoundInternal(input: any): Promise<{ 
     success: boolean; 
@@ -560,7 +886,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               'User-Agent': 'IUPAC-Molecule-Drawer/1.0',
             },
             body: `inchi=${encodeURIComponent(input.inchi)}`,
-            signal: AbortSignal.timeout(10000),
+            signal: AbortSignal.timeout(4000),
           });
 
           if (response.ok) {
@@ -584,7 +910,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const cactusUrl = `https://cactus.nci.nih.gov/chemical/structure/${encodeURIComponent(searchTerm)}/smiles`;
           const cactusResponse = await fetch(cactusUrl, {
             headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-            signal: AbortSignal.timeout(10000),
+            signal: AbortSignal.timeout(4000),
           });
 
           if (cactusResponse.ok) {
@@ -603,7 +929,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const pubchemUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(searchTerm)}/property/CanonicalSMILES,MolecularFormula,IUPACName/JSON`;
             const pubchemResponse = await fetch(pubchemUrl, {
               headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-              signal: AbortSignal.timeout(10000),
+              signal: AbortSignal.timeout(4000),
             });
 
             if (pubchemResponse.ok) {
@@ -626,7 +952,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/formula/${encodeURIComponent(input.formula)}/property/CanonicalSMILES,MolecularFormula,IUPACName/JSON`;
           const response = await fetch(url, {
             headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-            signal: AbortSignal.timeout(10000),
+            signal: AbortSignal.timeout(4000),
           });
 
           if (response.ok) {
@@ -655,7 +981,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/smiles/${encodeURIComponent(smiles)}/property/MolecularFormula,IUPACName/JSON`;
           const response = await fetch(url, {
             headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-            signal: AbortSignal.timeout(10000),
+            signal: AbortSignal.timeout(4000),
           });
 
           if (response.ok) {

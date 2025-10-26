@@ -17,9 +17,18 @@ interface MoleculeCanvasProps {
   onParseError?: (error: Error) => void;
 }
 
+export interface PNGExportOptions {
+  dpi?: number;
+  transparentBackground?: boolean;
+  includeTitleBlock?: boolean;
+  compoundName?: string;
+  molecularFormula?: string;
+}
+
 export interface MoleculeCanvasRef {
-  exportToPNG: () => void;
+  exportToPNG: (options?: PNGExportOptions) => void;
   getSVGElement: () => SVGSVGElement | null;
+  initializeRDKit: () => Promise<void>;
 }
 
 export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>(
@@ -27,11 +36,20 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
     const [rdkit, setRdkit] = useState<any>(null);
     const [svg, setSvg] = useState<string>("");
     const [rdkitError, setRdkitError] = useState<string | null>(null);
+    const [isInitializing, setIsInitializing] = useState(false);
     const svgContainerRef = useRef<HTMLDivElement | null>(null);
+    const initPromiseRef = useRef<Promise<void> | null>(null);
 
-    // Initialize RDKit module once on mount (loaded from CDN)
-    useEffect(() => {
-      const loadRDKit = async () => {
+    // Centralized RDKit initialization function
+    const loadRDKit = async () => {
+      // If already loaded or currently loading, don't load again
+      if (rdkit || isInitializing || initPromiseRef.current) {
+        return initPromiseRef.current || Promise.resolve();
+      }
+
+      setIsInitializing(true);
+      
+      const promise = (async () => {
         try {
           if (!window.initRDKitModule) {
             throw new Error("RDKit not loaded from CDN");
@@ -43,11 +61,22 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
           const errorMsg = err instanceof Error ? err.message : "Failed to load RDKit";
           console.error("RDKit initialization error:", err);
           setRdkitError(errorMsg);
+        } finally {
+          setIsInitializing(false);
+          initPromiseRef.current = null;
         }
-      };
+      })();
 
-      // Wait a moment for CDN script to load
-      const timeout = setTimeout(loadRDKit, 100);
+      initPromiseRef.current = promise;
+      return promise;
+    };
+
+    // Initialize RDKit module once on mount (loaded from CDN)
+    useEffect(() => {
+      // Wait a moment for CDN script to load, then initialize
+      const timeout = setTimeout(() => {
+        loadRDKit();
+      }, 100);
       return () => clearTimeout(timeout);
     }, []);
 
@@ -95,15 +124,40 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
       }
     }, [rdkit, smiles, onParseError]);
 
-    // Expose PNG export function and SVG element getter via ref
+    // Expose PNG export function, SVG element getter, and RDKit initializer via ref
     useImperativeHandle(ref, () => ({
-      exportToPNG: () => {
+      initializeRDKit: () => {
+        // Trigger RDKit initialization (idempotent - safe to call multiple times)
+        return loadRDKit();
+      },
+      exportToPNG: (options: PNGExportOptions = {}) => {
         if (!svg) {
           console.warn("No molecule to export");
           return;
         }
 
         try {
+          // Default options
+          const {
+            dpi = 300,
+            transparentBackground: useTransparentBg = false,
+            includeTitleBlock = false,
+            compoundName = "",
+            molecularFormula = "",
+          } = options;
+
+          // Calculate scale factor for DPI (96 is standard screen DPI)
+          const scaleFactor = dpi / 96;
+          
+          // Base dimensions
+          const baseWidth = 800;
+          const baseHeight = 600;
+          const titleBlockHeight = includeTitleBlock ? 80 : 0;
+          
+          // Scaled dimensions
+          const canvasWidth = Math.round(baseWidth * scaleFactor);
+          const canvasHeight = Math.round((baseHeight + titleBlockHeight) * scaleFactor);
+
           // Create a canvas and draw the SVG to it
           const canvas = document.createElement("canvas");
           const ctx = canvas.getContext("2d");
@@ -113,13 +167,13 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
             return;
           }
 
-          canvas.width = 800;
-          canvas.height = 600;
+          canvas.width = canvasWidth;
+          canvas.height = canvasHeight;
 
           // Set background color
-          if (!transparentBackground) {
+          if (!useTransparentBg) {
             ctx.fillStyle = "#ffffff";
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillRect(0, 0, canvasWidth, canvasHeight);
           }
 
           // Convert SVG to image
@@ -128,14 +182,66 @@ export const MoleculeCanvas = forwardRef<MoleculeCanvasRef, MoleculeCanvasProps>
           const url = URL.createObjectURL(svgBlob);
 
           img.onload = () => {
-            ctx.drawImage(img, 0, 0);
+            // Draw molecule SVG with scaling
+            const moleculeY = includeTitleBlock ? titleBlockHeight * scaleFactor : 0;
+            ctx.drawImage(
+              img, 
+              0, 
+              moleculeY, 
+              baseWidth * scaleFactor, 
+              baseHeight * scaleFactor
+            );
             URL.revokeObjectURL(url);
+
+            // Draw title block if requested
+            if (includeTitleBlock && (compoundName || molecularFormula)) {
+              ctx.save();
+              
+              // Title block background
+              if (!useTransparentBg) {
+                ctx.fillStyle = "#f8f9fa";
+                ctx.fillRect(0, 0, canvasWidth, titleBlockHeight * scaleFactor);
+              }
+              
+              // Border line
+              ctx.strokeStyle = "#dee2e6";
+              ctx.lineWidth = 2 * scaleFactor;
+              ctx.beginPath();
+              ctx.moveTo(0, titleBlockHeight * scaleFactor);
+              ctx.lineTo(canvasWidth, titleBlockHeight * scaleFactor);
+              ctx.stroke();
+
+              // Title text
+              const fontSize = 16 * scaleFactor;
+              const smallFontSize = 12 * scaleFactor;
+              const padding = 12 * scaleFactor;
+              
+              ctx.fillStyle = "#212529";
+              ctx.textBaseline = "top";
+
+              if (compoundName) {
+                ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+                ctx.fillText(compoundName, padding, padding);
+              }
+
+              if (molecularFormula) {
+                ctx.font = `400 ${smallFontSize}px "JetBrains Mono", "Courier New", monospace`;
+                ctx.fillStyle = "#6c757d";
+                const formulaY = compoundName ? padding + fontSize + (4 * scaleFactor) : padding;
+                ctx.fillText(molecularFormula, padding, formulaY);
+              }
+
+              ctx.restore();
+            }
 
             // Download as PNG
             canvas.toBlob((blob) => {
               if (blob) {
                 const link = document.createElement("a");
-                link.download = `molecule-${Date.now()}.png`;
+                const filename = compoundName 
+                  ? `${compoundName.replace(/[^a-zA-Z0-9]/g, "-")}-${dpi}dpi.png`
+                  : `molecule-${dpi}dpi-${Date.now()}.png`;
+                link.download = filename;
                 link.href = URL.createObjectURL(blob);
                 link.click();
                 URL.revokeObjectURL(link.href);

@@ -1201,169 +1201,170 @@ export default function AdvancedAnalysis() {
                       </div>
                     </CardContent>
                   </Card>
-
-                  <div className="flex gap-4">
-                    <Button onClick={handleExportJSON} className="flex-1" data-testid="button-export-json">
-                      <FileJson className="mr-2 h-4 w-4" />
-                      Export as JSON
-                    </Button>
-                    
-                    <Dialog open={pngExportDialogOpen} onOpenChange={setPngExportDialogOpen}>
-                      <DialogTrigger asChild>
-                        <Button variant="outline" className="flex-1" data-testid="button-export-png">
-                          <Download className="mr-2 h-4 w-4" />
-                          Export Structure as PNG
-                        </Button>
-                      </DialogTrigger>
-                      <DialogContent className="sm:max-w-md" data-testid="dialog-png-export">
-                        <DialogHeader>
-                          <DialogTitle>PNG Export Options</DialogTitle>
-                          <DialogDescription>
-                            Customize your molecular structure export with high-resolution output
-                          </DialogDescription>
-                        </DialogHeader>
-                        
-                        <div className="space-y-6 py-4">
-                          <div className="space-y-4">
-                            <Label className="text-base font-semibold">Resolution (DPI)</Label>
-                            <RadioGroup
-                              value={pngExportOptions.dpi}
-                              onValueChange={(value) =>
-                                setPngExportOptions({ ...pngExportOptions, dpi: value })
-                              }
-                              data-testid="radio-group-dpi"
-                            >
-                              <div className="flex items-center space-x-3">
-                                <RadioGroupItem value="300" id="dpi-300" data-testid="radio-dpi-300" />
-                                <Label htmlFor="dpi-300" className="font-normal cursor-pointer">
-                                  300 DPI (Standard - Recommended)
-                                </Label>
-                              </div>
-                              <div className="flex items-center space-x-3">
-                                <RadioGroupItem value="600" id="dpi-600" data-testid="radio-dpi-600" />
-                                <Label htmlFor="dpi-600" className="font-normal cursor-pointer">
-                                  600 DPI (High Quality)
-                                </Label>
-                              </div>
-                              <div className="flex items-center space-x-3">
-                                <RadioGroupItem value="1200" id="dpi-1200" data-testid="radio-dpi-1200" />
-                                <Label htmlFor="dpi-1200" className="font-normal cursor-pointer">
-                                  1200 DPI (Publication Quality)
-                                </Label>
-                              </div>
-                            </RadioGroup>
-                          </div>
-
-                          <div className="flex items-center justify-between space-x-2">
-                            <Label htmlFor="transparent-bg" className="font-normal cursor-pointer">
-                              Transparent Background
-                            </Label>
-                            <Switch
-                              id="transparent-bg"
-                              checked={pngExportOptions.transparentBackground}
-                              onCheckedChange={(checked) =>
-                                setPngExportOptions({ ...pngExportOptions, transparentBackground: checked })
-                              }
-                              data-testid="switch-transparent-bg"
-                            />
-                          </div>
-
-                          <div className="flex items-center justify-between space-x-2">
-                            <div className="flex flex-col space-y-1">
-                              <Label htmlFor="title-block" className="font-normal cursor-pointer">
-                                Include Title Block
-                              </Label>
-                              <p className="text-sm text-muted-foreground">
-                                Add compound name and molecular formula
-                              </p>
-                            </div>
-                            <Checkbox
-                              id="title-block"
-                              checked={pngExportOptions.includeTitleBlock}
-                              onCheckedChange={(checked) =>
-                                setPngExportOptions({ ...pngExportOptions, includeTitleBlock: !!checked })
-                              }
-                              data-testid="checkbox-title-block"
-                            />
-                          </div>
-
-                          <div className="flex items-center justify-between space-x-2">
-                            <div className="flex flex-col space-y-1">
-                              <Label htmlFor="annotate-fragments" className="font-normal cursor-pointer">
-                                Annotate Fragments on Structure
-                              </Label>
-                              <p className="text-sm text-muted-foreground">
-                                Display fragment m/z values on the molecular structure
-                              </p>
-                            </div>
-                            <Checkbox
-                              id="annotate-fragments"
-                              checked={pngExportOptions.annotateFragments}
-                              onCheckedChange={(checked) =>
-                                setPngExportOptions({ ...pngExportOptions, annotateFragments: !!checked })
-                              }
-                              data-testid="checkbox-annotate-fragments"
-                            />
-                          </div>
-
-                          <div className="flex items-center justify-between space-x-2">
-                            <div className="flex flex-col space-y-1">
-                              <Label htmlFor="summary-table" className="font-normal cursor-pointer">
-                                Include Summary Table
-                              </Label>
-                              <p className="text-sm text-muted-foreground">
-                                Add mass data, adducts, and key fragments table
-                              </p>
-                            </div>
-                            <Checkbox
-                              id="summary-table"
-                              checked={pngExportOptions.includeSummaryTable}
-                              onCheckedChange={(checked) =>
-                                setPngExportOptions({ ...pngExportOptions, includeSummaryTable: !!checked })
-                              }
-                              data-testid="checkbox-summary-table"
-                            />
-                          </div>
-                        </div>
-
-                        <DialogFooter className="gap-2">
-                          <Button
-                            variant="outline"
-                            onClick={() => setPngExportDialogOpen(false)}
-                            data-testid="button-cancel-export"
-                          >
-                            Cancel
-                          </Button>
-                          <Button onClick={handleExportPNG} data-testid="button-confirm-export">
-                            <Download className="mr-2 h-4 w-4" />
-                            Export PNG
-                          </Button>
-                        </DialogFooter>
-                      </DialogContent>
-                    </Dialog>
-
-                    <Button
-                      onClick={handleExportPDF}
-                      disabled={exportingPDF}
-                      variant="default"
-                      className="flex-1"
-                      data-testid="button-export-pdf"
-                    >
-                      {exportingPDF ? (
-                        <>
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          Generating PDF...
-                        </>
-                      ) : (
-                        <>
-                          <FileText className="mr-2 h-4 w-4" />
-                          Export as PDF
-                        </>
-                      )}
-                    </Button>
-                  </div>
                 </>
               )}
+
+              {/* Export Buttons - Available when compound data exists */}
+              <div className="flex gap-4">
+                <Button onClick={handleExportJSON} className="flex-1" data-testid="button-export-json">
+                  <FileJson className="mr-2 h-4 w-4" />
+                  Export as JSON
+                </Button>
+                
+                <Dialog open={pngExportDialogOpen} onOpenChange={setPngExportDialogOpen}>
+                  <DialogTrigger asChild>
+                    <Button variant="outline" className="flex-1" data-testid="button-export-png">
+                      <Download className="mr-2 h-4 w-4" />
+                      Export Structure as PNG
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="sm:max-w-md" data-testid="dialog-png-export">
+                    <DialogHeader>
+                      <DialogTitle>PNG Export Options</DialogTitle>
+                      <DialogDescription>
+                        Customize your molecular structure export with high-resolution output
+                      </DialogDescription>
+                    </DialogHeader>
+                    
+                    <div className="space-y-6 py-4">
+                      <div className="space-y-4">
+                        <Label className="text-base font-semibold">Resolution (DPI)</Label>
+                        <RadioGroup
+                          value={pngExportOptions.dpi}
+                          onValueChange={(value) =>
+                            setPngExportOptions({ ...pngExportOptions, dpi: value })
+                          }
+                          data-testid="radio-group-dpi"
+                        >
+                          <div className="flex items-center space-x-3">
+                            <RadioGroupItem value="300" id="dpi-300" data-testid="radio-dpi-300" />
+                            <Label htmlFor="dpi-300" className="font-normal cursor-pointer">
+                              300 DPI (Standard - Recommended)
+                            </Label>
+                          </div>
+                          <div className="flex items-center space-x-3">
+                            <RadioGroupItem value="600" id="dpi-600" data-testid="radio-dpi-600" />
+                            <Label htmlFor="dpi-600" className="font-normal cursor-pointer">
+                              600 DPI (High Quality)
+                            </Label>
+                          </div>
+                          <div className="flex items-center space-x-3">
+                            <RadioGroupItem value="1200" id="dpi-1200" data-testid="radio-dpi-1200" />
+                            <Label htmlFor="dpi-1200" className="font-normal cursor-pointer">
+                              1200 DPI (Publication Quality)
+                            </Label>
+                          </div>
+                        </RadioGroup>
+                      </div>
+
+                      <div className="flex items-center justify-between space-x-2">
+                        <Label htmlFor="transparent-bg" className="font-normal cursor-pointer">
+                          Transparent Background
+                        </Label>
+                        <Switch
+                          id="transparent-bg"
+                          checked={pngExportOptions.transparentBackground}
+                          onCheckedChange={(checked) =>
+                            setPngExportOptions({ ...pngExportOptions, transparentBackground: checked })
+                          }
+                          data-testid="switch-transparent-bg"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between space-x-2">
+                        <div className="flex flex-col space-y-1">
+                          <Label htmlFor="title-block" className="font-normal cursor-pointer">
+                            Include Title Block
+                          </Label>
+                          <p className="text-sm text-muted-foreground">
+                            Add compound name and molecular formula
+                          </p>
+                        </div>
+                        <Checkbox
+                          id="title-block"
+                          checked={pngExportOptions.includeTitleBlock}
+                          onCheckedChange={(checked) =>
+                            setPngExportOptions({ ...pngExportOptions, includeTitleBlock: !!checked })
+                          }
+                          data-testid="checkbox-title-block"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between space-x-2">
+                        <div className="flex flex-col space-y-1">
+                          <Label htmlFor="annotate-fragments" className="font-normal cursor-pointer">
+                            Annotate Fragments on Structure
+                          </Label>
+                          <p className="text-sm text-muted-foreground">
+                            Display fragment m/z values on the molecular structure
+                          </p>
+                        </div>
+                        <Checkbox
+                          id="annotate-fragments"
+                          checked={pngExportOptions.annotateFragments}
+                          onCheckedChange={(checked) =>
+                            setPngExportOptions({ ...pngExportOptions, annotateFragments: !!checked })
+                          }
+                          data-testid="checkbox-annotate-fragments"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between space-x-2">
+                        <div className="flex flex-col space-y-1">
+                          <Label htmlFor="summary-table" className="font-normal cursor-pointer">
+                            Include Summary Table
+                          </Label>
+                          <p className="text-sm text-muted-foreground">
+                            Add mass data, adducts, and key fragments table
+                          </p>
+                        </div>
+                        <Checkbox
+                          id="summary-table"
+                          checked={pngExportOptions.includeSummaryTable}
+                          onCheckedChange={(checked) =>
+                            setPngExportOptions({ ...pngExportOptions, includeSummaryTable: !!checked })
+                          }
+                          data-testid="checkbox-summary-table"
+                        />
+                      </div>
+                    </div>
+
+                    <DialogFooter className="gap-2">
+                      <Button
+                        variant="outline"
+                        onClick={() => setPngExportDialogOpen(false)}
+                        data-testid="button-cancel-export"
+                      >
+                        Cancel
+                      </Button>
+                      <Button onClick={handleExportPNG} data-testid="button-confirm-export">
+                        <Download className="mr-2 h-4 w-4" />
+                        Export PNG
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+
+                <Button
+                  onClick={handleExportPDF}
+                  disabled={exportingPDF}
+                  variant="default"
+                  className="flex-1"
+                  data-testid="button-export-pdf"
+                >
+                  {exportingPDF ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Generating PDF...
+                    </>
+                  ) : (
+                    <>
+                      <FileText className="mr-2 h-4 w-4" />
+                      Export as PDF
+                    </>
+                  )}
+                </Button>
+              </div>
             </div>
           )}
         </div>

@@ -1084,6 +1084,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   }
 
+  // Helper function to convert MOL block to SMILES using Cactus API
+  async function molToSmiles(molBlock: string): Promise<string | null> {
+    try {
+      const response = await fetch('https://cactus.nci.nih.gov/chemical/structure', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent': 'IUPAC-Molecule-Drawer/1.0',
+        },
+        body: `format=smiles&structure=${encodeURIComponent(molBlock)}`,
+        signal: AbortSignal.timeout(5000),
+      });
+
+      if (response.ok) {
+        const smiles = await response.text();
+        const cleanSmiles = smiles.trim().split('\n')[0];
+        if (cleanSmiles && !cleanSmiles.toLowerCase().includes('error')) {
+          return cleanSmiles;
+        }
+      }
+      return null;
+    } catch (err) {
+      console.log("MOL to SMILES conversion failed:", err);
+      return null;
+    }
+  }
+
   // POST /api/batch-process
   app.post("/api/batch-process", upload.single('file'), async (req, res) => {
     try {
@@ -1094,31 +1121,79 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      const csvContent = req.file.buffer.toString('utf-8');
-      const lines = csvContent.trim().split('\n');
+      const fileExtension = req.file.originalname.toLowerCase();
+      const fileContent = req.file.buffer.toString('utf-8');
       
-      if (lines.length < 2) {
+      let dataItems: Array<{ identifier: string; type: string }> = [];
+      let inputFormat: "csv" | "sdf" | "json" = "csv";
+
+      // Check file type and parse accordingly
+      if (fileExtension.endsWith('.csv')) {
+        // Existing CSV parsing logic
+        const lines = fileContent.trim().split('\n');
+        
+        if (lines.length < 2) {
+          return res.status(400).json({
+            success: false,
+            error: "CSV file must contain at least one data row.",
+          });
+        }
+
+        const header = lines[0].toLowerCase().trim();
+        if (!header.includes('identifier') || !header.includes('type')) {
+          return res.status(400).json({
+            success: false,
+            error: "CSV must contain 'identifier' and 'type' columns.",
+          });
+        }
+
+        const dataLines = lines.slice(1).filter(line => line.trim());
+        dataItems = dataLines.map(line => {
+          const [identifier, type] = line.split(',').map(s => s.trim());
+          return { identifier, type };
+        });
+        inputFormat = "csv";
+
+      } else if (fileExtension.endsWith('.sdf') || fileExtension.endsWith('.mol')) {
+        // New SDF parsing logic
+        inputFormat = "sdf";
+        
+        // Split SDF file by $$$$ delimiter
+        const molecules = fileContent.split('$$$$').filter(block => block.trim());
+        
+        if (molecules.length === 0) {
+          return res.status(400).json({
+            success: false,
+            error: "SDF file contains no valid molecules.",
+          });
+        }
+
+        // For SDF files, we'll convert each MOL block to SMILES later in processing
+        // Store the MOL blocks as identifiers with type 'sdf_mol'
+        dataItems = molecules.map((molBlock, index) => ({
+          identifier: molBlock.trim(),
+          type: 'sdf_mol'
+        }));
+
+      } else {
         return res.status(400).json({
           success: false,
-          error: "CSV file must contain at least one data row.",
+          error: "Invalid file type. Please upload a CSV or SDF file.",
         });
       }
 
-      const header = lines[0].toLowerCase().trim();
-      if (!header.includes('identifier') || !header.includes('type')) {
+      if (dataItems.length === 0) {
         return res.status(400).json({
           success: false,
-          error: "CSV must contain 'identifier' and 'type' columns.",
+          error: "File contains no valid data.",
         });
       }
-
-      const dataLines = lines.slice(1).filter(line => line.trim());
       
       const batchJob = await storage.createBatchJob({
         status: "pending",
-        totalCompounds: dataLines.length,
+        totalCompounds: dataItems.length,
         processedCompounds: 0,
-        inputFormat: "csv",
+        inputFormat,
         results: [],
       });
 
@@ -1126,7 +1201,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         success: true,
         batch_job_id: batchJob.id,
         status: "pending",
-        total_compounds: dataLines.length,
+        total_compounds: dataItems.length,
       };
 
       res.json(response);
@@ -1137,37 +1212,62 @@ export async function registerRoutes(app: Express): Promise<Server> {
           
           const results: any[] = [];
 
-          for (let i = 0; i < dataLines.length; i++) {
-            const line = dataLines[i];
-            const [identifier, type] = line.split(',').map(s => s.trim());
+          for (let i = 0; i < dataItems.length; i++) {
+            const { identifier, type } = dataItems[i];
             
             try {
-              const input: any = {};
-              if (type === 'name') input.name = identifier;
-              else if (type === 'cas') input.cas = identifier;
-              else if (type === 'smiles') input.smiles = identifier;
-              else if (type === 'inchi') input.inchi = identifier;
-              else if (type === 'formula') input.formula = identifier;
-              else {
-                results.push({
-                  identifier,
-                  type,
-                  compound_id: null,
-                  success: false,
-                  error: "Invalid type. Must be one of: name, cas, smiles, inchi, formula"
-                });
-                await storage.updateBatchJob(batchJob.id, {
-                  processedCompounds: i + 1,
-                });
-                continue;
+              let input: any = {};
+              let displayIdentifier = identifier;
+
+              // Handle SDF MOL blocks specially
+              if (type === 'sdf_mol') {
+                // Convert MOL block to SMILES using Cactus API
+                const smiles = await molToSmiles(identifier);
+                
+                if (!smiles) {
+                  results.push({
+                    identifier: `Molecule ${i + 1}`,
+                    type: 'sdf',
+                    compound_id: null,
+                    success: false,
+                    error: "Failed to convert MOL block to SMILES"
+                  });
+                  await storage.updateBatchJob(batchJob.id, {
+                    processedCompounds: i + 1,
+                  });
+                  continue;
+                }
+
+                input.smiles = smiles;
+                displayIdentifier = `Molecule ${i + 1}`;
+              } else {
+                // Regular CSV input
+                if (type === 'name') input.name = identifier;
+                else if (type === 'cas') input.cas = identifier;
+                else if (type === 'smiles') input.smiles = identifier;
+                else if (type === 'inchi') input.inchi = identifier;
+                else if (type === 'formula') input.formula = identifier;
+                else {
+                  results.push({
+                    identifier,
+                    type,
+                    compound_id: null,
+                    success: false,
+                    error: "Invalid type. Must be one of: name, cas, smiles, inchi, formula"
+                  });
+                  await storage.updateBatchJob(batchJob.id, {
+                    processedCompounds: i + 1,
+                  });
+                  continue;
+                }
               }
 
               const result = await identifyCompoundInternal(input);
 
               if (result.success && result.compound) {
                 results.push({
-                  identifier,
-                  type,
+                  identifier: displayIdentifier,
+                  type: type === 'sdf_mol' ? 'sdf' : type,
                   compound_id: result.compound.id,
                   success: true,
                   iupac_name: result.compound.iupac_name,
@@ -1176,8 +1276,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 });
               } else {
                 results.push({
-                  identifier,
-                  type,
+                  identifier: displayIdentifier,
+                  type: type === 'sdf_mol' ? 'sdf' : type,
                   compound_id: null,
                   success: false,
                   error: result.error || "Unknown error"
@@ -1185,8 +1285,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
               }
             } catch (err) {
               results.push({
-                identifier,
-                type,
+                identifier: type === 'sdf_mol' ? `Molecule ${i + 1}` : identifier,
+                type: type === 'sdf_mol' ? 'sdf' : type,
                 compound_id: null,
                 success: false,
                 error: err instanceof Error ? err.message : "Unknown error"
@@ -1200,7 +1300,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
           await storage.updateBatchJob(batchJob.id, {
             status: "completed",
-            processedCompounds: dataLines.length,
+            processedCompounds: dataItems.length,
             results,
             completedAt: new Date(),
           });

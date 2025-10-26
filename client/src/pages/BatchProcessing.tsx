@@ -100,10 +100,11 @@ export default function BatchProcessing() {
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (!file.name.endsWith(".csv")) {
+      const fileName = file.name.toLowerCase();
+      if (!fileName.endsWith(".csv") && !fileName.endsWith(".sdf") && !fileName.endsWith(".mol")) {
         toast({
           title: "Invalid file type",
-          description: "Please select a CSV file",
+          description: "Please select a CSV or SDF file",
           variant: "destructive",
         });
         return;
@@ -118,10 +119,11 @@ export default function BatchProcessing() {
     
     const file = e.dataTransfer.files[0];
     if (file) {
-      if (!file.name.endsWith(".csv")) {
+      const fileName = file.name.toLowerCase();
+      if (!fileName.endsWith(".csv") && !fileName.endsWith(".sdf") && !fileName.endsWith(".mol")) {
         toast({
           title: "Invalid file type",
-          description: "Please select a CSV file",
+          description: "Please select a CSV or SDF file",
           variant: "destructive",
         });
         return;
@@ -163,6 +165,47 @@ H2O,formula`;
     const a = document.createElement("a");
     a.href = url;
     a.download = "batch-template.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadSdfTemplate = () => {
+    const sdfTemplate = `
+  Mrv2311 02262516212D          
+
+  6  6  0  0  0  0            999 V2000
+   -0.7145    0.4125    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+   -1.4289   -0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+   -1.4289   -0.8250    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+   -0.7145   -1.2375    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+    0.0000   -0.8250    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+    0.0000   -0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+  1  2  2  0  0  0  0
+  2  3  1  0  0  0  0
+  3  4  2  0  0  0  0
+  4  5  1  0  0  0  0
+  5  6  2  0  0  0  0
+  6  1  1  0  0  0  0
+M  END
+$$$$
+
+  Mrv2311 02262516212D          
+
+  3  2  0  0  0  0            999 V2000
+    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+    0.8250    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+    1.2375    0.8250    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0
+  1  2  1  0  0  0  0
+  2  3  1  0  0  0  0
+M  END
+$$$$
+`;
+
+    const blob = new Blob([sdfTemplate.trim()], { type: "chemical/x-mdl-sdfile" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "batch-template.sdf";
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -242,16 +285,16 @@ H2O,formula`;
           Batch Processing
         </h1>
         <p className="text-muted-foreground">
-          Upload a CSV file to process multiple compounds at once
+          Upload a CSV or SDF file to process multiple compounds at once
         </p>
       </div>
 
       {!batchJobId && (
         <Card className="mb-6">
           <CardHeader>
-            <CardTitle>Upload CSV File</CardTitle>
+            <CardTitle>Upload CSV or SDF File</CardTitle>
             <CardDescription>
-              Select a CSV file containing compound identifiers to process
+              Select a CSV or SDF file containing compound identifiers to process
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -287,11 +330,11 @@ H2O,formula`;
               ) : (
                 <div>
                   <p className="text-sm text-muted-foreground mb-2">
-                    Drag and drop your CSV file here, or click to browse
+                    Drag and drop your CSV or SDF file here, or click to browse
                   </p>
                   <input
                     type="file"
-                    accept=".csv"
+                    accept=".csv,.sdf,.mol"
                     onChange={handleFileSelect}
                     className="hidden"
                     id="file-upload"
@@ -306,31 +349,52 @@ H2O,formula`;
               )}
             </div>
 
-            <div className="bg-muted p-4 rounded-lg">
-              <h3 className="text-sm font-semibold mb-2 flex items-center gap-2">
-                <FileText className="w-4 h-4" />
-                CSV Format Instructions
-              </h3>
-              <p className="text-xs text-muted-foreground mb-2">
-                Your CSV file must contain two columns: <code className="bg-background px-1 rounded">identifier</code> and <code className="bg-background px-1 rounded">type</code>
-              </p>
-              <ul className="text-xs text-muted-foreground space-y-1 mb-3">
-                <li>
-                  <strong>identifier:</strong> compound name, CAS number, SMILES, InChI, or molecular formula
-                </li>
-                <li>
-                  <strong>type:</strong> one of "name", "cas", "smiles", "inchi", or "formula"
-                </li>
-              </ul>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleDownloadTemplate}
-                data-testid="link-download-template"
-              >
-                <Download className="w-4 h-4 mr-2" />
-                Download Example Template
-              </Button>
+            <div className="bg-muted p-4 rounded-lg space-y-4">
+              <div>
+                <h3 className="text-sm font-semibold mb-2 flex items-center gap-2">
+                  <FileText className="w-4 h-4" />
+                  File Format Instructions
+                </h3>
+                
+                <div className="mb-3">
+                  <p className="text-xs font-medium text-foreground mb-1">CSV Format:</p>
+                  <p className="text-xs text-muted-foreground mb-1">
+                    Your CSV file must contain two columns: <code className="bg-background px-1 rounded">identifier</code> and <code className="bg-background px-1 rounded">type</code>
+                  </p>
+                  <ul className="text-xs text-muted-foreground space-y-1 ml-3">
+                    <li>• <strong>identifier:</strong> compound name, CAS number, SMILES, InChI, or molecular formula</li>
+                    <li>• <strong>type:</strong> one of "name", "cas", "smiles", "inchi", or "formula"</li>
+                  </ul>
+                </div>
+
+                <div className="mb-3">
+                  <p className="text-xs font-medium text-foreground mb-1">SDF Format:</p>
+                  <p className="text-xs text-muted-foreground">
+                    SDF files contain molecular structures in MOL format, with each molecule separated by <code className="bg-background px-1 rounded">$$$$</code> delimiter.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex gap-2 flex-wrap">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleDownloadTemplate}
+                  data-testid="link-download-csv-template"
+                >
+                  <Download className="w-4 h-4 mr-2" />
+                  Download CSV Template
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleDownloadSdfTemplate}
+                  data-testid="link-download-sdf-template"
+                >
+                  <Download className="w-4 h-4 mr-2" />
+                  Download SDF Template
+                </Button>
+              </div>
             </div>
 
             <div className="flex gap-3">

@@ -19,7 +19,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { Download, FileJson, FileText, Loader2, ZoomIn, ZoomOut, Pencil, Upload, Network } from "lucide-react";
 import html2canvas from "html2canvas";
 import { generateCompoundPDF } from "@/lib/pdf-generator";
-import type { IdentifyCompoundResponse, PredictMsResponse } from "@shared/schema";
+import type { IdentifyCompoundResponse, PredictMsResponse } from "@shared/types";
 
 type InputType = "name" | "cas" | "smiles" | "inchi" | "formula" | "draw" | "upload";
 

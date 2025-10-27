@@ -2,6 +2,9 @@ import { pgTable, serial, text, varchar, integer, numeric, timestamp, jsonb, pgE
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// Re-export browser-safe types from shared/types.ts
+export * from "./types";
+
 // ============================================================================
 // ENUMS
 // ============================================================================
@@ -186,19 +189,7 @@ export interface MoleculeInfo {
   molecularWeight?: number;
 }
 
-// Example molecules for testing
-export const EXAMPLE_MOLECULES = [
-  { label: "Methane", value: "methane" },
-  { label: "Ethanol", value: "ethanol" },
-  { label: "2-Methylpropane", value: "2-methylpropane" },
-  { label: "Benzene", value: "benzene" },
-  { label: "2,3-Dimethylpentane", value: "2,3-dimethylpentane" },
-  { label: "Cyclohexane", value: "cyclohexane" },
-  { label: "Propanoic Acid", value: "propanoic acid" },
-  { label: "Acetone (Propanone)", value: "acetone" },
-  { label: "Butyl Ethanoate", value: "butyl ethanoate" },
-  { label: "4-Chloro-2-methylhexane", value: "4-chloro-2-methylhexane" },
-] as const;
+// Example molecules exported from shared/types.ts
 
 // ============================================================================
 // NEW API REQUEST/RESPONSE SCHEMAS

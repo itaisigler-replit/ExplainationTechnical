@@ -14,7 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import { MoleculeCanvas, type MoleculeCanvasRef } from "@/components/MoleculeCanvas";
 import { MoleculeInfo } from "@/components/MoleculeInfo";
 import { ControlPanel } from "@/components/ControlPanel";
-import { EXAMPLE_MOLECULES, type IupacConversionResponse } from "@shared/schema";
+import { EXAMPLE_MOLECULES, type IupacConversionResponse } from "@shared/types";
 import { apiRequest } from "@/lib/queryClient";
 import { Eraser, Sparkles } from "lucide-react";
 

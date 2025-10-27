@@ -9,7 +9,8 @@ import { Upload, Download, FileText, CheckCircle2, XCircle, AlertCircle, Eye, Fi
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { queryClient } from "@/lib/queryClient";
-import * as XLSX from 'xlsx';
+// Dynamic import for XLSX - only load when needed
+// import * as XLSX from 'xlsx';
 
 interface BatchResult {
   compound_id: number | null;
@@ -242,8 +243,11 @@ $$$$
     URL.revokeObjectURL(url);
   };
 
-  const handleExportXLSX = () => {
+  const handleExportXLSX = async () => {
     if (!statusData?.results) return;
+
+    // Dynamically import XLSX only when exporting
+    const XLSX = await import('xlsx');
 
     const exportData = statusData.results.map((r) => ({
       identifier: r.identifier || "",

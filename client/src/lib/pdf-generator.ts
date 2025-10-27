@@ -1,5 +1,6 @@
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
+// Dynamic imports for jsPDF - only load when needed to avoid CommonJS issues
+// import jsPDF from "jspdf";
+// import autoTable from "jspdf-autotable";
 
 interface CompoundData {
   iupac_name: string;
@@ -79,12 +80,19 @@ async function svgToDataURL(svgElement: SVGSVGElement): Promise<string> {
 
 /**
  * Generate a professional PDF report for compound analysis
+ * Uses dynamic imports to avoid bundling jsPDF in main bundle
  */
 export async function generateCompoundPDF(
   compoundData: CompoundData,
   analysisData: AnalysisData,
   svgElement: SVGSVGElement | null | undefined
 ): Promise<void> {
+  // Dynamically import jsPDF and autoTable only when needed
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+    import("jspdf"),
+    import("jspdf-autotable"),
+  ]);
+
   const doc = new jsPDF({
     orientation: "portrait",
     unit: "mm",

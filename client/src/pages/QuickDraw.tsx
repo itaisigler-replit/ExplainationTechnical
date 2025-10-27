@@ -186,6 +186,20 @@ export default function QuickDraw() {
                   </Button>
                 </div>
               </div>
+
+              {convertMutation.isPending && (
+                <div className="mt-4 p-4 bg-accent/50 border border-border rounded-md flex items-center gap-3" data-testid="loading-indicator">
+                  <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                  <div>
+                    <p className="text-sm font-medium text-foreground">
+                      Analyzing complex molecule...
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      This may take up to 90 seconds for complex compounds
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

@@ -65,7 +65,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           headers: {
             'User-Agent': 'IUPAC-Molecule-Drawer/1.0',
           },
-          signal: AbortSignal.timeout(4000),
+          signal: AbortSignal.timeout(90000),
         });
 
         if (cactusResponse.ok) {
@@ -87,7 +87,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             headers: {
               'User-Agent': 'IUPAC-Molecule-Drawer/1.0',
             },
-            signal: AbortSignal.timeout(4000),
+            signal: AbortSignal.timeout(90000),
           });
 
           if (pubchemResponse.ok) {
@@ -112,7 +112,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             headers: {
               'User-Agent': 'IUPAC-Molecule-Drawer/1.0',
             },
-            signal: AbortSignal.timeout(4000),
+            signal: AbortSignal.timeout(90000),
           });
 
           if (pubchemResponse.ok) {
@@ -178,7 +178,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const pubchemUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/smiles/${encodeURIComponent(smiles)}/property/IUPACName,InChI/JSON`;
       const response = await fetch(pubchemUrl, {
         headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(90000),
       });
 
       if (!response.ok) {
@@ -195,7 +195,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       try {
         const synResponse = await fetch(synonymUrl, {
           headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-          signal: AbortSignal.timeout(4000),
+          signal: AbortSignal.timeout(90000),
         });
 
         if (synResponse.ok) {
@@ -247,7 +247,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               const cactusUrl = `https://cactus.nci.nih.gov/chemical/structure/${encodeURIComponent(searchTerm)}/smiles`;
               const response = await fetch(cactusUrl, {
                 headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-                signal: AbortSignal.timeout(2500),
+                signal: AbortSignal.timeout(90000),
               });
 
               if (response.ok) {
@@ -278,13 +278,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
                     'User-Agent': 'IUPAC-Molecule-Drawer/1.0',
                   },
                   body: `inchi=${encodeURIComponent(input.inchi)}`,
-                  signal: AbortSignal.timeout(2500),
+                  signal: AbortSignal.timeout(90000),
                 };
               } else {
                 url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(searchTerm)}/property/CanonicalSMILES,MolecularFormula,IUPACName/JSON`;
                 fetchOptions = {
                   headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-                  signal: AbortSignal.timeout(2500),
+                  signal: AbortSignal.timeout(90000),
                 };
               }
 
@@ -329,7 +329,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           try {
             const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/formula/${encodeURIComponent(input.formula)}/property/CanonicalSMILES,MolecularFormula,IUPACName/JSON?MaxRecords=1`;
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 2000); // Only 2s for formula lookup
+            const timeoutId = setTimeout(() => controller.abort(), 90000); // 90s for formula lookup
             
             const response = await fetch(url, {
               headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
@@ -363,7 +363,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/smiles/${encodeURIComponent(smiles)}/property/MolecularFormula,IUPACName/JSON`;
             const response = await fetch(url, {
               headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-              signal: AbortSignal.timeout(2000),
+              signal: AbortSignal.timeout(90000),
             });
 
             if (response.ok) {
@@ -916,7 +916,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               'User-Agent': 'IUPAC-Molecule-Drawer/1.0',
             },
             body: `inchi=${encodeURIComponent(input.inchi)}`,
-            signal: AbortSignal.timeout(4000),
+            signal: AbortSignal.timeout(90000),
           });
 
           if (response.ok) {
@@ -940,7 +940,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const cactusUrl = `https://cactus.nci.nih.gov/chemical/structure/${encodeURIComponent(searchTerm)}/smiles`;
           const cactusResponse = await fetch(cactusUrl, {
             headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-            signal: AbortSignal.timeout(4000),
+            signal: AbortSignal.timeout(90000),
           });
 
           if (cactusResponse.ok) {
@@ -959,7 +959,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const pubchemUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(searchTerm)}/property/CanonicalSMILES,MolecularFormula,IUPACName/JSON`;
             const pubchemResponse = await fetch(pubchemUrl, {
               headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-              signal: AbortSignal.timeout(4000),
+              signal: AbortSignal.timeout(90000),
             });
 
             if (pubchemResponse.ok) {
@@ -982,7 +982,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/formula/${encodeURIComponent(input.formula)}/property/CanonicalSMILES,MolecularFormula,IUPACName/JSON`;
           const response = await fetch(url, {
             headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-            signal: AbortSignal.timeout(4000),
+            signal: AbortSignal.timeout(90000),
           });
 
           if (response.ok) {
@@ -1011,7 +1011,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/smiles/${encodeURIComponent(smiles)}/property/MolecularFormula,IUPACName/JSON`;
           const response = await fetch(url, {
             headers: { 'User-Agent': 'IUPAC-Molecule-Drawer/1.0' },
-            signal: AbortSignal.timeout(4000),
+            signal: AbortSignal.timeout(90000),
           });
 
           if (response.ok) {
@@ -1094,7 +1094,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           'User-Agent': 'IUPAC-Molecule-Drawer/1.0',
         },
         body: `format=smiles&structure=${encodeURIComponent(molBlock)}`,
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(90000),
       });
 
       if (response.ok) {

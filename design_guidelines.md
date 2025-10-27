@@ -1,10 +1,10 @@
-# Design Guidelines: IUPAC Molecule Structure Drawer
+# Design Guidelines: MolecuLab - IUPAC Molecule Structure Analyzer
 
 ## Design Approach
 
 **Selected Approach:** Design System (Material Design) + Scientific Visualization Principles
 
-**Justification:** This is a utility-focused scientific application where clarity, precision, and functionality take precedence. Material Design provides excellent patterns for data-dense applications while maintaining clean hierarchy. We'll adapt it with chemistry software conventions (ChemDraw, PubChem) for familiarity.
+**Justification:** This is a utility-focused scientific application where clarity, precision, and functionality take precedence. Material Design provides excellent patterns for data-dense applications while maintaining clean hierarchy. We'll adapt it with chemistry software conventions (PubChem, molecular analysis tools) for familiarity.
 
 **Core Principles:**
 - Scientific precision over visual flourish

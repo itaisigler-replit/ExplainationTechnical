@@ -12,7 +12,7 @@ export function Header() {
           <div className="flex items-center gap-2">
             <Beaker className="w-6 h-6 text-primary" data-testid="icon-app-logo" />
             <h1 className="text-xl font-bold text-foreground">
-              ChemDraw
+              MolecuLab
             </h1>
           </div>
 

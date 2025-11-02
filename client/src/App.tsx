@@ -9,7 +9,6 @@ import AdvancedAnalysis from "@/pages/AdvancedAnalysis";
 import BatchProcessing from "@/pages/BatchProcessing";
 import ReactionEvaluator from "@/pages/ReactionEvaluator";
 import SpectrumAnalyzer from "@/pages/SpectrumAnalyzer";
-import DatabaseSearch from "@/pages/DatabaseSearch";
 import ProxySearch from "@/pages/ProxySearch";
 import NotFound from "@/pages/not-found";
 
@@ -18,8 +17,7 @@ function Router() {
     <Switch>
       <Route path="/" component={QuickDraw} />
       <Route path="/analysis" component={AdvancedAnalysis} />
-      <Route path="/database" component={DatabaseSearch} />
-      <Route path="/proxy" component={ProxySearch} />
+      <Route path="/search" component={ProxySearch} />
       <Route path="/batch" component={BatchProcessing} />
       <Route path="/spectrum-analyzer" component={SpectrumAnalyzer} />
       <Route path="/reaction-evaluator" component={ReactionEvaluator} />

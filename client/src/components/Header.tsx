@@ -26,22 +26,13 @@ export function Header() {
                 Quick Draw
               </Button>
             </Link>
-            <Link href="/database">
+            <Link href="/search">
               <Button
                 variant="ghost"
-                className={location === "/database" ? "bg-accent" : ""}
-                data-testid="link-database-search"
+                className={location === "/search" ? "bg-accent" : ""}
+                data-testid="link-search"
               >
-                Database
-              </Button>
-            </Link>
-            <Link href="/proxy">
-              <Button
-                variant="ghost"
-                className={location === "/proxy" ? "bg-accent" : ""}
-                data-testid="link-proxy-search"
-              >
-                Proxy Search
+                Search
               </Button>
             </Link>
             <Link href="/spectrum-analyzer">

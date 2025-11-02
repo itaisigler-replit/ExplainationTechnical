@@ -28,6 +28,11 @@ import {
   predictESIPositiveFragments, 
   predictESINegativeFragments 
 } from "./fragmentation-predictor";
+import { 
+  predictReactionProducts,
+  type ReactionType,
+  type ReactionPrediction
+} from "./reaction-predictor";
 
 const upload = multer({ storage: multer.memoryStorage() });
 
@@ -1356,6 +1361,60 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({
         success: false,
         error: "An unexpected error occurred while retrieving batch status.",
+      });
+    }
+  });
+
+  // POST /api/predict-reaction
+  // Predict degradation products for a given compound and reaction type
+  app.post("/api/predict-reaction", async (req, res) => {
+    try {
+      const requestSchema = z.object({
+        compound_name: z.string().min(1, "Compound name is required"),
+        smiles: z.string().min(1, "SMILES is required"),
+        molecular_formula: z.string().min(1, "Molecular formula is required"),
+        reaction_type: z.enum(['oxidation', 'heat', 'base_hydrolysis', 'acid_hydrolysis', 'photolytic']),
+      });
+
+      const { compound_name, smiles, molecular_formula, reaction_type } = requestSchema.parse(req.body);
+
+      // Predict reaction products
+      const prediction: ReactionPrediction = predictReactionProducts(
+        compound_name,
+        smiles,
+        molecular_formula,
+        reaction_type as ReactionType
+      );
+
+      // Calculate masses for products using mass calculator
+      for (const product of prediction.products) {
+        if (product.smiles && product.smiles !== smiles) {
+          try {
+            const mass = calculateMonoisotopicMass(product.smiles);
+            if (mass) {
+              product.monoisotopicMass = mass;
+            }
+          } catch (err) {
+            console.warn(`Could not calculate mass for product: ${product.name}`, err);
+          }
+        }
+      }
+
+      res.json({
+        success: true,
+        prediction,
+      });
+    } catch (err) {
+      console.error("Error predicting reaction products:", err);
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          success: false,
+          error: err.errors[0]?.message || "Invalid request data",
+        });
+      }
+      res.status(500).json({
+        success: false,
+        error: "An unexpected error occurred while predicting reaction products.",
       });
     }
   });

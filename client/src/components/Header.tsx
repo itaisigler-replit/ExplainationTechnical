@@ -26,13 +26,22 @@ export function Header() {
                 Quick Draw
               </Button>
             </Link>
-            <Link href="/analysis">
+            <Link href="/spectrum-analyzer">
               <Button
                 variant="ghost"
-                className={location === "/analysis" ? "bg-accent" : ""}
-                data-testid="link-advanced-analysis"
+                className={location === "/spectrum-analyzer" ? "bg-accent" : ""}
+                data-testid="link-spectrum-analyzer"
               >
-                Advanced Analysis
+                Spectrum Analyzer
+              </Button>
+            </Link>
+            <Link href="/reaction-evaluator">
+              <Button
+                variant="ghost"
+                className={location === "/reaction-evaluator" ? "bg-accent" : ""}
+                data-testid="link-reaction-evaluator"
+              >
+                Reaction Evaluator
               </Button>
             </Link>
             <Link href="/batch">
@@ -41,7 +50,7 @@ export function Header() {
                 className={location === "/batch" ? "bg-accent" : ""}
                 data-testid="link-batch-processing"
               >
-                Batch Processing
+                Batch
               </Button>
             </Link>
           </nav>

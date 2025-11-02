@@ -2,7 +2,33 @@
 
 ## Overview
 
-This project is a professional web-based chemical analysis platform designed for chemistry students, researchers, and professionals. It offers IUPAC name conversion, mass spectrometry predictions, batch processing, and comprehensive chemical data analysis. The system provides tools for molecular structure visualization, MS fragmentation prediction, and compound identification from various input formats. Its primary goal is to serve as a full-featured analytical chemistry platform with modules for quick drawing, advanced MS analysis, and high-throughput batch processing.
+This project is a professional web-based chemical analysis platform designed for chemistry students, researchers, and professionals. It offers IUPAC name conversion, mass spectrometry predictions, batch processing, reaction pathway prediction, and comprehensive chemical data analysis. The system provides tools for molecular structure visualization, MS fragmentation prediction, degradation product prediction, and compound identification from various input formats. Its primary goal is to serve as a full-featured analytical chemistry platform with modules for quick drawing, advanced MS analysis, high-throughput batch processing, and reaction evaluation.
+
+## Recent Changes (Phase 2 - November 2, 2025)
+
+**ESI Spectrum Analyzer Feature**:
+- Added `/spectrum-analyzer` route with dedicated page for enhanced mass spectrum visualization
+- Interactive bar chart visualization using Recharts with color-coded peaks by intensity
+- Comprehensive peak assignment table with m/z, formula, type (adduct/fragment), and intensity
+- Support for both ESI+ and ESI- ionization modes with mode-specific predictions
+- Isotope pattern display showing natural isotope distribution
+- CSV export functionality for peak data
+- Real-time spectrum updates when switching ionization modes
+- Professional scientific visualization with proper axis labels and tooltips
+
+**Reaction Evaluator Feature**:
+- Added `/reaction-evaluator` route with dedicated page for predicting degradation products
+- Implemented reaction prediction engine supporting 5 reaction types:
+  - Oxidation (N-oxides, hydroxylation, alcohol→ketone)
+  - Heat (decarboxylation, dehydration)
+  - Base Hydrolysis (ester→acid+alcohol, amide→acid+amine)
+  - Acid Hydrolysis (acid-catalyzed hydrolysis, glycosidic cleavage)
+  - Photolytic (ring opening, dehalogenation)
+- Created POST /api/predict-reaction endpoint with pattern-matching transformation logic
+- Added comprehensive UI with tabs for Name/SMILES input, reaction type selection, product cards with confidence badges, and literature references
+- Integrated with existing compound identification system
+- Special handling for common pharmaceuticals (e.g., Paracetamol hydrolysis → 4-Aminophenol + Acetic acid)
+- References include ICH stability guidelines and peer-reviewed literature
 
 ## User Preferences
 
@@ -12,16 +38,18 @@ Preferred communication style: Simple, everyday language.
 
 ### Frontend
 - **Framework**: React with TypeScript (Vite)
-- **Routing**: Wouter (`/` for Quick Draw, `/analysis` for Advanced Analysis, `/batch` for Batch Processing)
+- **Routing**: Wouter (`/` for Quick Draw, `/spectrum-analyzer` for ESI Spectrum Analyzer, `/reaction-evaluator` for Reaction Evaluator, `/batch` for Batch Processing)
 - **UI**: Shadcn/ui (Radix UI), Tailwind CSS ("New York" style, neutral colors), Recharts for data visualization. Design prioritizes scientific precision, responsive layout, and monospace fonts for chemical notation.
 - **State Management**: TanStack Query for server state; local React state for UI. No global state management.
+- **Visualization**: Interactive spectrum charts with color-coded peaks, peak assignment tables, isotope pattern displays, and CSV export capabilities.
 
 ### Backend
 - **Server**: Express.js with TypeScript
-- **API**: RESTful API with endpoints for IUPAC conversion, compound identification, MS prediction, batch processing, and job status.
+- **API**: RESTful API with endpoints for IUPAC conversion, compound identification, MS prediction, batch processing, job status, and reaction prediction.
 - **Molecular Conversion**: Primary source is NIH Cactus NCI Chemical Identifier Resolver, with PubChem REST API as a fallback.
 - **Mass Calculation Engine**: Handles complex formula parsing, monoisotopic, average, and nominal mass calculation, and isotope pattern generation for 25+ elements.
 - **Fragmentation Prediction Engine**: Predicts ESI+ ([M+H]+, [M+Na]+, [M+K]+, [M+NH4]+) and ESI- ([M-H]-, [M+Cl]-, [M+FA-H]-, [M+Ac-H]-) adducts and neutral losses with intensity likelihoods.
+- **Reaction Prediction Engine** (Phase 2): Heuristic pattern-matching transformation rules for 5 reaction types (Oxidation, Heat, Base/Acid Hydrolysis, Photolytic). Predicts degradation products with mechanisms, confidence levels, and literature references.
 - **Key Decisions**: Database-backed storage, 10-second external API timeouts, graceful error handling, background batch processing, and comprehensive error responses.
 
 ### Data Storage

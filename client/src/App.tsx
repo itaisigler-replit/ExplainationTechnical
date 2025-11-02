@@ -7,6 +7,8 @@ import { Header } from "@/components/Header";
 import QuickDraw from "@/pages/QuickDraw";
 import AdvancedAnalysis from "@/pages/AdvancedAnalysis";
 import BatchProcessing from "@/pages/BatchProcessing";
+import ReactionEvaluator from "@/pages/ReactionEvaluator";
+import SpectrumAnalyzer from "@/pages/SpectrumAnalyzer";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -15,6 +17,8 @@ function Router() {
       <Route path="/" component={QuickDraw} />
       <Route path="/analysis" component={AdvancedAnalysis} />
       <Route path="/batch" component={BatchProcessing} />
+      <Route path="/spectrum-analyzer" component={SpectrumAnalyzer} />
+      <Route path="/reaction-evaluator" component={ReactionEvaluator} />
       <Route component={NotFound} />
     </Switch>
   );

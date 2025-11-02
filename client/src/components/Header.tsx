@@ -35,6 +35,15 @@ export function Header() {
                 Database
               </Button>
             </Link>
+            <Link href="/proxy">
+              <Button
+                variant="ghost"
+                className={location === "/proxy" ? "bg-accent" : ""}
+                data-testid="link-proxy-search"
+              >
+                Proxy Search
+              </Button>
+            </Link>
             <Link href="/spectrum-analyzer">
               <Button
                 variant="ghost"

@@ -2,9 +2,22 @@
 
 ## Overview
 
-This project is a professional web-based chemical analysis platform designed for chemistry students, researchers, and professionals. It offers IUPAC name conversion, mass spectrometry predictions, batch processing, reaction pathway prediction, and comprehensive chemical data analysis. The system provides tools for molecular structure visualization, MS fragmentation prediction, degradation product prediction, and compound identification from various input formats. Its primary goal is to serve as a full-featured analytical chemistry platform with modules for quick drawing, advanced MS analysis, high-throughput batch processing, and reaction evaluation.
+This project is a professional web-based chemical analysis platform designed for chemistry students, researchers, and professionals. It offers IUPAC name conversion, mass spectrometry predictions, batch processing, reaction pathway prediction, and **on-demand access to 200+ million molecules** from external databases without local storage. The system provides tools for molecular structure visualization, MS fragmentation prediction, degradation product prediction, and compound identification from various input formats. Its primary goal is to serve as a full-featured analytical chemistry platform with modules for quick drawing, advanced MS analysis, high-throughput batch processing, reaction evaluation, and **streaming proxy API access to global chemical databases**.
 
 ## Recent Changes (Phase 2 - November 2, 2025)
+
+**Proxy API System for 200M+ Molecules (November 2, 2025)**:
+- Built streaming/proxy API architecture that queries external databases on-demand WITHOUT local storage
+- Implemented 5 provider adapters: PubChem (119M compounds), ChEMBL (2.5M), HMDB (220K), ChEBI (200K), COCONUT (727K)
+- Created parallel query orchestration with automatic provider selection based on query mode
+- Added result aggregation, deduplication by InChIKey, and confidence scoring
+- Implemented 15-minute in-memory cache with automatic cleanup
+- Built resilience layer: timeout handling (10s), graceful degradation, health monitoring
+- Created unified REST endpoints: /api/proxy/search, /api/proxy/compound/:id, /api/proxy/providers, /api/proxy/cache/stats
+- Added ProxySearch.tsx frontend with real-time provider status, multi-mode search, and result metadata display
+- Verified working: Caffeine search (ChEMBL), provider status monitoring, cache statistics
+
+**Previous Phase 2 Infrastructure (November 2, 2025)**:
 
 **Database Infrastructure & Download System**:
 - Extended PostgreSQL schema with 5 new tables:

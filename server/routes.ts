@@ -1647,6 +1647,117 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ========================================
+  // Proxy API Routes - Retrieve molecules from external databases without storing
+  // ========================================
+  
+  const { proxyAPIService } = await import("./proxy-api-service");
+  
+  /**
+   * Search across multiple external databases (PubChem, ChEMBL, HMDB, ChEBI, COCONUT)
+   * Returns aggregated results without storing them locally
+   */
+  app.post("/api/proxy/search", async (req, res) => {
+    try {
+      const schema = z.object({
+        mode: z.enum(['name', 'cas', 'smiles', 'inchi', 'formula', 'mass']),
+        query: z.string().min(1),
+        limit: z.number().optional().default(20),
+        providers: z.array(z.string()).optional(),
+        timeout: z.number().optional().default(10000),
+      });
+      
+      const options = schema.parse(req.body);
+      const result = await proxyAPIService.search(options);
+      
+      res.json({
+        success: true,
+        ...result,
+      });
+    } catch (error) {
+      console.error("Proxy search error:", error);
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : "Search failed",
+      });
+    }
+  });
+  
+  /**
+   * Fetch a single compound from the best available provider
+   */
+  app.get("/api/proxy/compound/:identifier", async (req, res) => {
+    try {
+      const { identifier } = req.params;
+      const type = (req.query.type as 'cas' | 'smiles' | 'inchi' | 'inchikey') || 'smiles';
+      
+      const molecule = await proxyAPIService.fetchCompound(identifier, type);
+      
+      if (!molecule) {
+        return res.status(404).json({
+          success: false,
+          error: "Molecule not found in any database",
+        });
+      }
+      
+      res.json({
+        success: true,
+        molecule,
+      });
+    } catch (error) {
+      console.error("Proxy fetch error:", error);
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : "Fetch failed",
+      });
+    }
+  });
+  
+  /**
+   * Get status of all external providers
+   */
+  app.get("/api/proxy/providers", async (req, res) => {
+    try {
+      const status = await proxyAPIService.getProviderStatus();
+      
+      res.json({
+        success: true,
+        providers: status,
+      });
+    } catch (error) {
+      console.error("Provider status error:", error);
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : "Status check failed",
+      });
+    }
+  });
+  
+  /**
+   * Get cache statistics
+   */
+  app.get("/api/proxy/cache/stats", async (req, res) => {
+    try {
+      const stats = proxyAPIService.getCacheStats();
+      
+      res.json({
+        success: true,
+        cache: stats,
+      });
+    } catch (error) {
+      console.error("Cache stats error:", error);
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : "Stats retrieval failed",
+      });
+    }
+  });
+  
+  // Clear expired cache entries every 5 minutes
+  setInterval(() => {
+    proxyAPIService.clearExpiredCache();
+  }, 5 * 60 * 1000);
+
   const httpServer = createServer(app);
   return httpServer;
 }

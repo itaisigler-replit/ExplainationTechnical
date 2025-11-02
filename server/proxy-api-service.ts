@@ -198,17 +198,73 @@ export class ProxyAPIService {
   }
 
   /**
-   * Get provider health status
+   * Get provider health status with database metadata
    */
-  async getProviderStatus(): Promise<{ name: string; healthy: boolean; responseTime: number }[]> {
+  async getProviderStatus(): Promise<{ 
+    name: string; 
+    healthy: boolean; 
+    responseTime: number;
+    compoundCount: number;
+    description: string;
+    status: 'connected' | 'disconnected' | 'timeout';
+  }[]> {
+    // Database sizes (approximate, from official documentation)
+    const databaseSizes: Record<string, { count: number; description: string }> = {
+      'pubchem': { 
+        count: 119000000, 
+        description: 'Largest public chemical database with bioactivity data' 
+      },
+      'chembl': { 
+        count: 2500000, 
+        description: 'Bioactive molecules with drug-like properties' 
+      },
+      'hmdb': { 
+        count: 220000, 
+        description: 'Human metabolites and endogenous compounds' 
+      },
+      'chebi': { 
+        count: 200000, 
+        description: 'Chemical entities of biological interest' 
+      },
+      'coconut': { 
+        count: 727000, 
+        description: 'Natural products and plant-derived compounds' 
+      },
+    };
+
     const statusPromises = Array.from(this.providers.entries()).map(async ([name, provider]) => {
       const start = Date.now();
-      const healthy = await provider.healthCheck();
-      return {
-        name,
-        healthy,
-        responseTime: Date.now() - start,
-      };
+      let healthy = false;
+      let status: 'connected' | 'disconnected' | 'timeout' = 'disconnected';
+      
+      try {
+        healthy = await provider.healthCheck();
+        const responseTime = Date.now() - start;
+        
+        if (healthy) {
+          status = 'connected';
+        } else if (responseTime > 5000) {
+          status = 'timeout';
+        }
+        
+        return {
+          name,
+          healthy,
+          responseTime: Date.now() - start,
+          compoundCount: databaseSizes[name]?.count || 0,
+          description: databaseSizes[name]?.description || '',
+          status,
+        };
+      } catch (error) {
+        return {
+          name,
+          healthy: false,
+          responseTime: Date.now() - start,
+          compoundCount: databaseSizes[name]?.count || 0,
+          description: databaseSizes[name]?.description || '',
+          status: 'timeout',
+        };
+      }
     });
     
     return Promise.all(statusPromises);

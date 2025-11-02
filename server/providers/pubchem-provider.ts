@@ -60,11 +60,14 @@ export class PubChemProvider extends BaseProvider {
       const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
       
       if (!response.ok) {
+        console.log(`PubChem ${mode} search failed:`, response.status, response.statusText);
         return [];
       }
       
       const data = await response.json();
-      return this.normalizeResponse(data);
+      const results = this.normalizeResponse(data);
+      console.log(`PubChem ${mode} search for "${query}":`, results.length, 'results');
+      return results;
     } catch (error) {
       console.error('PubChem search error:', error);
       return [];
@@ -111,13 +114,13 @@ export class PubChemProvider extends BaseProvider {
     }
     
     return data.PropertyTable.Properties.map((prop: any) => ({
-      smiles: prop.IsomericSMILES || prop.CanonicalSMILES || '',
+      smiles: prop.IsomericSMILES || prop.SMILES || prop.CanonicalSMILES || '',
       inchiKey: prop.InChIKey || '',
       inchi: prop.InChI,
       iupacName: prop.IUPACName,
       molecularFormula: prop.MolecularFormula,
-      molecularWeight: prop.MolecularWeight,
-      monoisotopicMass: prop.MonoisotopicMass,
+      molecularWeight: parseFloat(prop.MolecularWeight) || 0,
+      monoisotopicMass: parseFloat(prop.MonoisotopicMass) || 0,
       source: 'PubChem',
       sourceId: prop.CID?.toString(),
       sourceUrl: prop.CID ? `https://pubchem.ncbi.nlm.nih.gov/compound/${prop.CID}` : undefined,

@@ -34,10 +34,11 @@ import { useToast } from '@/hooks/use-toast';
 
 interface ProxyProvider {
   name: string;
-  enabled: boolean;
+  healthy: boolean;
   compoundCount: number;
-  lastUpdate?: string;
-  description?: string;
+  responseTime: number;
+  description: string;
+  status: 'connected' | 'disconnected' | 'timeout';
 }
 
 interface ProxySearchResult {
@@ -238,23 +239,44 @@ export default function ProxySearch() {
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {(providers as any)?.providers?.map((provider: ProxyProvider) => (
-                <div
-                  key={provider.name}
-                  className="flex items-center justify-between rounded-lg border p-3"
-                  data-testid={`provider-${provider.name}`}
-                >
-                  <div>
-                    <div className="font-medium">{provider.name.toUpperCase()}</div>
-                    <div className="text-sm text-muted-foreground">
-                      {(provider.compoundCount || 0).toLocaleString()} compounds
+                <Card key={provider.name} className="p-4" data-testid={`provider-card-${provider.name.toLowerCase()}`}>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        {provider.status === 'connected' ? (
+                          <CheckCircle className="h-4 w-4 text-green-500" data-testid={`status-icon-${provider.name.toLowerCase()}`} />
+                        ) : provider.status === 'timeout' ? (
+                          <Clock className="h-4 w-4 text-yellow-500" data-testid={`status-icon-${provider.name.toLowerCase()}`} />
+                        ) : (
+                          <AlertCircle className="h-4 w-4 text-red-500" data-testid={`status-icon-${provider.name.toLowerCase()}`} />
+                        )}
+                        <div className="font-semibold text-sm">{provider.name.toUpperCase()}</div>
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {provider.responseTime}ms
+                      </div>
+                    </div>
+                    <div className="text-xl font-bold text-primary">
+                      {provider.compoundCount >= 1000000 
+                        ? `${(provider.compoundCount / 1000000).toFixed(1)}M` 
+                        : `${(provider.compoundCount / 1000).toFixed(0)}K`}
+                    </div>
+                    <div className="text-xs text-muted-foreground leading-tight">
+                      {provider.description}
+                    </div>
+                    <div className="flex items-center gap-1 text-xs">
+                      {provider.status === 'connected' && (
+                        <span className="text-green-600 dark:text-green-400">● Connected</span>
+                      )}
+                      {provider.status === 'timeout' && (
+                        <span className="text-yellow-600 dark:text-yellow-400">● Slow Response</span>
+                      )}
+                      {provider.status === 'disconnected' && (
+                        <span className="text-red-600 dark:text-red-400">● Disconnected</span>
+                      )}
                     </div>
                   </div>
-                  {provider.enabled ? (
-                    <CheckCircle className="h-5 w-5 text-green-600" />
-                  ) : (
-                    <AlertCircle className="h-5 w-5 text-yellow-600" />
-                  )}
-                </div>
+                </Card>
               ))}
             </div>
           )}
@@ -357,7 +379,7 @@ export default function ProxySearch() {
                             {result.formula || '-'}
                           </TableCell>
                           <TableCell>
-                            {result.mass ? `${result.mass.toFixed(2)} Da` : '-'}
+                            {result.mass && typeof result.mass === 'number' ? `${result.mass.toFixed(2)} Da` : '-'}
                           </TableCell>
                           <TableCell>
                             <Badge variant="outline">

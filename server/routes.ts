@@ -1734,9 +1734,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const options = schema.parse(req.body);
       const result = await proxyAPIService.search(options);
       
+      // Transform molecules to match frontend interface
+      const transformedMolecules = result.molecules.map(mol => ({
+        id: `${mol.source}:${mol.inchiKey || mol.smiles}`,
+        name: mol.commonName || mol.iupacName || 'Unknown',
+        cas: mol.casNumber || '',
+        smiles: mol.smiles || '',
+        inchi: mol.inchi || '',
+        inchiKey: mol.inchiKey || '',
+        formula: mol.molecularFormula || '',
+        mass: mol.molecularWeight || mol.monoisotopicMass || 0,
+        sourceDatabase: mol.source || 'Unknown',
+      }));
+      
       res.json({
         success: true,
-        ...result,
+        molecules: transformedMolecules,
+        metadata: result.metadata,
       });
     } catch (error) {
       console.error("Proxy search error:", error);

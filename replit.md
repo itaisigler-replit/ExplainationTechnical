@@ -6,6 +6,32 @@ This project is a professional web-based chemical analysis platform designed for
 
 ## Recent Changes (Phase 2 - November 2, 2025)
 
+**Database Infrastructure & Download System**:
+- Extended PostgreSQL schema with 5 new tables:
+  - `master_compounds`: Central compound repository with SMILES, InChI, InChIKey, CAS numbers
+  - `database_sources`: Track 8+ external databases (PubChem, ChEMBL, HMDB, ChEBI, COCONUT, etc.)
+  - `vendor_products`: Pharmaceutical vendor catalog data (SynZeal, Pharmaffiliates, TLC PharmaChem)
+  - `download_jobs`: Job tracking with status, progress, validation metrics
+  - `reaction_products`: Store predicted degradation products
+- Created database downloader supporting PubChem, ChEMBL, HMDB, ChEBI, COCONUT (50K compounds initially)
+- Built molecule processor with SMILES parsing, validation, mass calculation, and deduplication
+- Implemented fuzzy search engine with CAS, SMILES, InChI, formula, and name matching
+- Added `/database` route with download manager interface and search capabilities
+- API endpoints: /api/database/search, /api/database/stats, /api/download/start, /api/download/jobs, /api/download/status/:id
+
+**Spectrum OCR Feature**:
+- Implemented Tesseract.js and Jimp for extracting peak data from uploaded spectrum images (PNG/JPG)
+- Created peak detection algorithm: image preprocessing, grayscale conversion, OCR, peak coordinate parsing
+- Built spectrum matching engine comparing extracted vs. predicted peaks with configurable tolerance (±0.5 Da)
+- API endpoints: /api/spectrum/upload-image (multipart), /api/spectrum/match (JSON)
+- Returns matched peaks, unmatched peaks, match percentage, and suggested tolerance adjustments
+
+**Vendor Comparison System**:
+- Built vendor matcher with multi-level search: CAS (100% confidence), SMILES (95%), exact name (90%), fuzzy (70%)
+- Seeded sample vendor data (5 products: Paracetamol impurities, Caffeine, Theophylline)
+- API endpoint: /api/vendor/search with filters for purity and price
+- Returns catalog numbers, pricing, availability, and product URLs
+
 **ESI Spectrum Analyzer Feature**:
 - Added `/spectrum-analyzer` route with dedicated page for enhanced mass spectrum visualization
 - Interactive bar chart visualization using Recharts with color-coded peaks by intensity

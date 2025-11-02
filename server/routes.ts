@@ -1419,6 +1419,234 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ============================================================================
+  // PHASE 2: MOLECULE DATABASE SEARCH ENDPOINTS
+  // ============================================================================
+
+  app.get("/api/database/search", async (req, res) => {
+    try {
+      const { MoleculeSearchEngine } = await import("./molecule-search");
+      const searchEngine = new MoleculeSearchEngine();
+
+      const mode = (req.query.mode as string) || 'name';
+      const query = (req.query.query as string) || '';
+      const limit = parseInt(req.query.limit as string) || 100;
+
+      const results = await searchEngine.search({
+        mode: mode as any,
+        query,
+        limit,
+      });
+
+      res.json({
+        success: true,
+        results,
+        count: results.length,
+      });
+    } catch (err) {
+      console.error("Error searching database:", err);
+      res.status(500).json({
+        success: false,
+        error: "Failed to search molecule database",
+      });
+    }
+  });
+
+  app.get("/api/database/stats", async (req, res) => {
+    try {
+      const { MoleculeSearchEngine } = await import("./molecule-search");
+      const searchEngine = new MoleculeSearchEngine();
+      const stats = await searchEngine.getStatistics();
+
+      res.json({
+        success: true,
+        stats,
+      });
+    } catch (err) {
+      console.error("Error getting database stats:", err);
+      res.status(500).json({
+        success: false,
+        error: "Failed to get database statistics",
+      });
+    }
+  });
+
+  app.post("/api/download/start", async (req, res) => {
+    try {
+      const { DownloadManager } = await import("./download-manager");
+      const downloadManager = new DownloadManager();
+
+      const { databaseName } = z.object({
+        databaseName: z.string().min(1),
+      }).parse(req.body);
+
+      const jobId = await downloadManager.startDownload(databaseName);
+
+      res.json({
+        success: true,
+        jobId,
+        message: `Download started for ${databaseName}`,
+      });
+    } catch (err) {
+      console.error("Error starting download:", err);
+      res.status(500).json({
+        success: false,
+        error: err instanceof Error ? err.message : "Failed to start download",
+      });
+    }
+  });
+
+  app.get("/api/download/status/:jobId", async (req, res) => {
+    try {
+      const { DownloadManager } = await import("./download-manager");
+      const downloadManager = new DownloadManager();
+
+      const jobId = parseInt(req.params.jobId);
+      const job = await downloadManager.getJobStatus(jobId);
+
+      if (!job) {
+        return res.status(404).json({
+          success: false,
+          error: "Download job not found",
+        });
+      }
+
+      res.json({
+        success: true,
+        job,
+      });
+    } catch (err) {
+      console.error("Error getting download status:", err);
+      res.status(500).json({
+        success: false,
+        error: "Failed to get download status",
+      });
+    }
+  });
+
+  app.get("/api/download/jobs", async (req, res) => {
+    try {
+      const { DownloadManager } = await import("./download-manager");
+      const downloadManager = new DownloadManager();
+
+      const limit = parseInt(req.query.limit as string) || 50;
+      const jobs = await downloadManager.listJobs(limit);
+
+      res.json({
+        success: true,
+        jobs,
+      });
+    } catch (err) {
+      console.error("Error listing download jobs:", err);
+      res.status(500).json({
+        success: false,
+        error: "Failed to list download jobs",
+      });
+    }
+  });
+
+  // ============================================================================
+  // SPECTRUM IMAGE UPLOAD & OCR
+  // ============================================================================
+
+  app.post("/api/spectrum/upload-image", upload.single('spectrum'), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({
+          success: false,
+          error: "No image file provided",
+        });
+      }
+
+      const { SpectrumOCR } = await import("./spectrum-ocr");
+      const ocrEngine = new SpectrumOCR();
+
+      const spectrumData = await ocrEngine.extractSpectrumData(req.file.buffer);
+
+      res.json({
+        success: true,
+        spectrum: spectrumData,
+      });
+    } catch (err) {
+      console.error("Error processing spectrum image:", err);
+      res.status(500).json({
+        success: false,
+        error: err instanceof Error ? err.message : "Failed to process spectrum image",
+      });
+    }
+  });
+
+  app.post("/api/spectrum/match", async (req, res) => {
+    try {
+      const { extracted, predicted, tolerance } = z.object({
+        extracted: z.object({
+          peaks: z.array(z.object({
+            mz: z.number(),
+            intensity: z.number(),
+          })),
+        }),
+        predicted: z.array(z.object({
+          mz: z.number(),
+          intensity: z.number().optional(),
+        })),
+        tolerance: z.number().optional(),
+      }).parse(req.body);
+
+      const { SpectrumOCR } = await import("./spectrum-ocr");
+      const ocrEngine = new SpectrumOCR();
+
+      const matchResult = ocrEngine.matchSpectrum(
+        extracted as any,
+        predicted,
+        tolerance
+      );
+
+      res.json({
+        success: true,
+        ...matchResult,
+      });
+    } catch (err) {
+      console.error("Error matching spectrum:", err);
+      res.status(500).json({
+        success: false,
+        error: "Failed to match spectrum",
+      });
+    }
+  });
+
+  // ============================================================================
+  // VENDOR COMPARISON ENDPOINTS
+  // ============================================================================
+
+  app.get("/api/vendor/search", async (req, res) => {
+    try {
+      const { VendorMatcher } = await import("./vendor-matcher");
+      const matcher = new VendorMatcher();
+
+      const params = {
+        cas: req.query.cas as string,
+        smiles: req.query.smiles as string,
+        name: req.query.name as string,
+        minPurity: req.query.minPurity ? parseFloat(req.query.minPurity as string) : undefined,
+        maxPrice: req.query.maxPrice ? parseFloat(req.query.maxPrice as string) : undefined,
+      };
+
+      const matches = await matcher.search(params);
+
+      res.json({
+        success: true,
+        matches,
+        count: matches.length,
+      });
+    } catch (err) {
+      console.error("Error searching vendors:", err);
+      res.status(500).json({
+        success: false,
+        error: "Failed to search vendor products",
+      });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

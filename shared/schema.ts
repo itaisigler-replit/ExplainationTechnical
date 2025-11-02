@@ -40,6 +40,23 @@ export const intensityPredictionEnum = pgEnum("intensity_prediction", [
   "low"
 ]);
 
+export const downloadJobStatusEnum = pgEnum("download_job_status", [
+  "pending",
+  "downloading",
+  "processing",
+  "completed",
+  "failed",
+  "paused"
+]);
+
+export const reactionTypeEnum = pgEnum("reaction_type", [
+  "oxidation",
+  "heat",
+  "base_hydrolysis",
+  "acid_hydrolysis",
+  "photolytic"
+]);
+
 // ============================================================================
 // TABLES
 // ============================================================================
@@ -88,6 +105,86 @@ export const fragments = pgTable("fragments", {
   formula: varchar("formula", { length: 200 }).notNull(),
   intensityPrediction: intensityPredictionEnum("intensity_prediction"),
   description: text("description"),
+});
+
+// ============================================================================
+// PHASE 2: LARGE-SCALE MOLECULE DATABASE TABLES
+// ============================================================================
+
+export const databaseSources = pgTable("database_sources", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 100 }).notNull().unique(),
+  fullName: text("full_name").notNull(),
+  website: text("website"),
+  description: text("description"),
+  totalMolecules: integer("total_molecules").default(0),
+  lastUpdated: timestamp("last_updated"),
+  priority: integer("priority").default(5),
+});
+
+export const masterCompounds = pgTable("master_compounds", {
+  id: serial("id").primaryKey(),
+  iupacName: text("iupac_name"),
+  casNumber: varchar("cas_number", { length: 50 }),
+  molecularFormula: varchar("molecular_formula", { length: 200 }),
+  smiles: text("smiles").notNull(),
+  inchi: text("inchi"),
+  inchiKey: varchar("inchi_key", { length: 27 }).notNull().unique(),
+  monoisotopicMass: numeric("monoisotopic_mass", { precision: 15, scale: 6 }),
+  averageMolecularWeight: numeric("average_molecular_weight", { precision: 15, scale: 6 }),
+  nominalMass: integer("nominal_mass"),
+  sourceId: integer("source_id").references(() => databaseSources.id),
+  externalId: text("external_id"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const downloadJobs = pgTable("download_jobs", {
+  id: serial("id").primaryKey(),
+  databaseName: varchar("database_name", { length: 100 }).notNull(),
+  status: downloadJobStatusEnum("status").notNull().default("pending"),
+  totalRecords: integer("total_records").default(0),
+  downloadedRecords: integer("downloaded_records").default(0),
+  processedRecords: integer("processed_records").default(0),
+  validRecords: integer("valid_records").default(0),
+  invalidRecords: integer("invalid_records").default(0),
+  duplicateRecords: integer("duplicate_records").default(0),
+  progressPercent: numeric("progress_percent", { precision: 5, scale: 2 }).default("0"),
+  errorMessage: text("error_message"),
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const vendorProducts = pgTable("vendor_products", {
+  id: serial("id").primaryKey(),
+  vendorName: varchar("vendor_name", { length: 100 }).notNull(),
+  catalogNumber: varchar("catalog_number", { length: 100 }).notNull(),
+  productName: text("product_name").notNull(),
+  casNumber: varchar("cas_number", { length: 50 }),
+  smiles: text("smiles"),
+  purity: varchar("purity", { length: 50 }),
+  price: numeric("price", { precision: 10, scale: 2 }),
+  currency: varchar("currency", { length: 10 }),
+  availability: text("availability"),
+  productUrl: text("product_url"),
+  compoundId: integer("compound_id").references(() => masterCompounds.id),
+  lastUpdated: timestamp("last_updated").notNull().defaultNow(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const reactionProducts = pgTable("reaction_products", {
+  id: serial("id").primaryKey(),
+  parentCompoundId: integer("parent_compound_id").notNull().references(() => compounds.id, { onDelete: "cascade" }),
+  reactionType: reactionTypeEnum("reaction_type").notNull(),
+  productName: text("product_name").notNull(),
+  productSmiles: text("product_smiles").notNull(),
+  productFormula: varchar("product_formula", { length: 200 }),
+  productMass: numeric("product_mass", { precision: 15, scale: 6 }),
+  mechanism: text("mechanism"),
+  confidence: varchar("confidence", { length: 20 }),
+  references: text("references").array(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 // ============================================================================
@@ -141,6 +238,68 @@ export const insertFragmentSchema = createInsertSchema(fragments, {
   description: z.string().optional(),
 }).omit({ id: true });
 
+export const insertDatabaseSourceSchema = createInsertSchema(databaseSources, {
+  name: z.string().min(1).max(100),
+  fullName: z.string().min(1),
+  website: z.string().url().optional(),
+  description: z.string().optional(),
+  totalMolecules: z.number().int().nonnegative().optional(),
+  priority: z.number().int().min(1).max(10).optional(),
+}).omit({ id: true });
+
+export const insertMasterCompoundSchema = createInsertSchema(masterCompounds, {
+  smiles: z.string().min(1),
+  inchiKey: z.string().length(27),
+  iupacName: z.string().optional(),
+  casNumber: z.string().optional(),
+  molecularFormula: z.string().optional(),
+  inchi: z.string().optional(),
+  monoisotopicMass: z.string().or(z.number()).optional(),
+  averageMolecularWeight: z.string().or(z.number()).optional(),
+  nominalMass: z.number().int().optional(),
+  sourceId: z.number().int().positive().optional(),
+  externalId: z.string().optional(),
+}).omit({ id: true, createdAt: true, updatedAt: true });
+
+export const insertDownloadJobSchema = createInsertSchema(downloadJobs, {
+  databaseName: z.string().min(1).max(100),
+  status: z.enum(["pending", "downloading", "processing", "completed", "failed", "paused"]).optional(),
+  totalRecords: z.number().int().nonnegative().optional(),
+  downloadedRecords: z.number().int().nonnegative().optional(),
+  processedRecords: z.number().int().nonnegative().optional(),
+  validRecords: z.number().int().nonnegative().optional(),
+  invalidRecords: z.number().int().nonnegative().optional(),
+  duplicateRecords: z.number().int().nonnegative().optional(),
+  progressPercent: z.string().or(z.number()).optional(),
+  errorMessage: z.string().optional(),
+}).omit({ id: true, createdAt: true });
+
+export const insertVendorProductSchema = createInsertSchema(vendorProducts, {
+  vendorName: z.string().min(1).max(100),
+  catalogNumber: z.string().min(1).max(100),
+  productName: z.string().min(1),
+  casNumber: z.string().optional(),
+  smiles: z.string().optional(),
+  purity: z.string().optional(),
+  price: z.string().or(z.number()).optional(),
+  currency: z.string().max(10).optional(),
+  availability: z.string().optional(),
+  productUrl: z.string().url().optional(),
+  compoundId: z.number().int().positive().optional(),
+}).omit({ id: true, createdAt: true, lastUpdated: true });
+
+export const insertReactionProductSchema = createInsertSchema(reactionProducts, {
+  parentCompoundId: z.number().int().positive(),
+  reactionType: z.enum(["oxidation", "heat", "base_hydrolysis", "acid_hydrolysis", "photolytic"]),
+  productName: z.string().min(1),
+  productSmiles: z.string().min(1),
+  productFormula: z.string().optional(),
+  productMass: z.string().or(z.number()).optional(),
+  mechanism: z.string().optional(),
+  confidence: z.string().optional(),
+  references: z.array(z.string()).optional(),
+}).omit({ id: true, createdAt: true });
+
 // ============================================================================
 // INSERT TYPES
 // ============================================================================
@@ -149,6 +308,11 @@ export type InsertCompound = z.infer<typeof insertCompoundSchema>;
 export type InsertAnalysisResult = z.infer<typeof insertAnalysisResultSchema>;
 export type InsertBatchJob = z.infer<typeof insertBatchJobSchema>;
 export type InsertFragment = z.infer<typeof insertFragmentSchema>;
+export type InsertDatabaseSource = z.infer<typeof insertDatabaseSourceSchema>;
+export type InsertMasterCompound = z.infer<typeof insertMasterCompoundSchema>;
+export type InsertDownloadJob = z.infer<typeof insertDownloadJobSchema>;
+export type InsertVendorProduct = z.infer<typeof insertVendorProductSchema>;
+export type InsertReactionProduct = z.infer<typeof insertReactionProductSchema>;
 
 // ============================================================================
 // SELECT TYPES
@@ -158,6 +322,11 @@ export type Compound = typeof compounds.$inferSelect;
 export type AnalysisResult = typeof analysisResults.$inferSelect;
 export type BatchJob = typeof batchJobs.$inferSelect;
 export type Fragment = typeof fragments.$inferSelect;
+export type DatabaseSource = typeof databaseSources.$inferSelect;
+export type MasterCompound = typeof masterCompounds.$inferSelect;
+export type DownloadJob = typeof downloadJobs.$inferSelect;
+export type VendorProduct = typeof vendorProducts.$inferSelect;
+export type ReactionProduct = typeof reactionProducts.$inferSelect;
 
 // ============================================================================
 // LEGACY SCHEMAS (kept for backward compatibility)

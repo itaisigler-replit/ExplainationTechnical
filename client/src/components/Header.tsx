@@ -26,6 +26,15 @@ export function Header() {
                 Quick Draw
               </Button>
             </Link>
+            <Link href="/database">
+              <Button
+                variant="ghost"
+                className={location === "/database" ? "bg-accent" : ""}
+                data-testid="link-database-search"
+              >
+                Database
+              </Button>
+            </Link>
             <Link href="/spectrum-analyzer">
               <Button
                 variant="ghost"

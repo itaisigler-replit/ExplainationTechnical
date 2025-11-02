@@ -1648,11 +1648,75 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // ========================================
+  // AI Chemistry Analysis Routes
+  // ========================================
+  
+  const { aiChemistryService } = await import("./ai-chemistry-service");
+  
+  /**
+   * AI-powered chemical analysis endpoint
+   */
+  app.post("/api/ai/analyze", async (req, res) => {
+    try {
+      const { AIAnalysisRequestSchema } = await import("./ai-chemistry-service");
+      const request = AIAnalysisRequestSchema.parse(req.body);
+      
+      // Track progress updates
+      const progressUpdates: any[] = [];
+      
+      const result = await aiChemistryService.analyzeWithProgress(
+        request,
+        (update) => {
+          progressUpdates.push(update);
+          // Could use SSE or WebSocket to stream progress to client
+        }
+      );
+      
+      res.json({
+        success: true,
+        ...result,
+        progressHistory: progressUpdates,
+      });
+    } catch (err) {
+      console.error("AI analysis error:", err);
+      res.status(500).json({
+        success: false,
+        error: err instanceof Error ? err.message : "AI analysis failed",
+      });
+    }
+  });
+
+  // ========================================
   // Proxy API Routes - Retrieve molecules from external databases without storing
   // ========================================
   
   const { proxyAPIService } = await import("./proxy-api-service");
   
+  /**
+   * Autocomplete endpoint for fast molecule suggestions
+   */
+  app.post("/api/proxy/autocomplete", async (req, res) => {
+    try {
+      const schema = z.object({
+        query: z.string().min(2),
+        mode: z.string(),
+        limit: z.number().optional().default(10),
+      });
+      
+      const { query, mode, limit } = schema.parse(req.body);
+      const result = await proxyAPIService.autocomplete(query, mode, limit);
+      
+      res.json(result);
+    } catch (err) {
+      console.error("Autocomplete error:", err);
+      res.status(500).json({
+        success: false,
+        error: "Autocomplete failed",
+        suggestions: [],
+      });
+    }
+  });
+
   /**
    * Search across multiple external databases (PubChem, ChEMBL, HMDB, ChEBI, COCONUT)
    * Returns aggregated results without storing them locally

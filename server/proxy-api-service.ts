@@ -34,16 +34,69 @@ export class ProxyAPIService {
   private cache: LRUCache<MoleculeDTO[]>;
 
   constructor() {
-    this.providers = new Map([
-      ['pubchem', new PubChemProvider()],
-      ['chembl', new ChEMBLProvider()],
-      ['hmdb', new HMDBProvider()],
-      ['chebi', new ChEBIProvider()],
-      ['coconut', new COCONUTProvider()],
-    ]);
+    this.providers = new Map<string, BaseProvider>();
+    this.providers.set('pubchem', new PubChemProvider());
+    this.providers.set('chembl', new ChEMBLProvider());
+    this.providers.set('hmdb', new HMDBProvider());
+    this.providers.set('chebi', new ChEBIProvider());
+    this.providers.set('coconut', new COCONUTProvider());
     
     // Bounded LRU cache: max 1000 entries, 15-minute TTL
     this.cache = new LRUCache<MoleculeDTO[]>(1000, 15 * 60 * 1000);
+  }
+
+  /**
+   * Autocomplete search - returns top suggestions quickly
+   */
+  async autocomplete(query: string, mode: string, limit: number = 10): Promise<any> {
+    const cacheKey = `autocomplete:${mode}:${query}`;
+    const cached = this.cache.get(cacheKey);
+    if (cached) {
+      return { suggestions: cached.slice(0, limit) };
+    }
+
+    // Use fastest providers for autocomplete
+    const fastProviders = ['pubchem', 'chembl'];
+    const providers = Array.from(this.providers.entries())
+      .filter(([name]) => fastProviders.includes(name));
+
+    const searchOptions: SearchOptions = {
+      query,
+      mode: mode as any,
+      limit: 20, // Get more to filter
+    };
+
+    const results = await Promise.race([
+      Promise.all(
+        providers.map(async ([name, provider]) => {
+          try {
+            const molecules = await provider.search(searchOptions);
+            return molecules.map(m => ({
+              id: `${name}:${m.inchiKey || m.smiles || ''}`,
+              name: m.commonName || '',
+              cas: m.casNumber || '',
+              smiles: m.smiles || '',
+              formula: m.molecularFormula || '',
+              source: name,
+              preview: null, // Would need structure generation
+            }));
+          } catch {
+            return [];
+          }
+        })
+      ),
+      new Promise<any[]>(resolve => setTimeout(() => resolve([]), 2000)), // 2s timeout
+    ]);
+
+    const suggestions = results
+      .flat()
+      .filter((s, i, arr) => arr.findIndex(x => x.name === s.name) === i) // Dedupe
+      .slice(0, limit);
+
+    // Cache for 5 minutes
+    this.cache.set(cacheKey, suggestions);
+    
+    return { suggestions };
   }
 
   /**
@@ -191,7 +244,7 @@ export class ProxyAPIService {
     // Otherwise, select based on mode capabilities
     const suitable: [string, BaseProvider][] = [];
     
-    for (const [name, provider] of this.providers.entries()) {
+    for (const [name, provider] of Array.from(this.providers.entries())) {
       if (provider.capabilities.supportedModes.includes(mode)) {
         suitable.push([name, provider]);
       }

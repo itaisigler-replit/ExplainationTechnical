@@ -19,7 +19,8 @@ export const batchJobStatusEnum = pgEnum("batch_job_status", [
   "pending",
   "processing",
   "completed",
-  "failed"
+  "failed",
+  "cancelled"
 ]);
 
 export const inputFormatEnum = pgEnum("input_format", [
@@ -221,7 +222,7 @@ export const insertAnalysisResultSchema = createInsertSchema(analysisResults, {
 }).omit({ id: true, createdAt: true });
 
 export const insertBatchJobSchema = createInsertSchema(batchJobs, {
-  status: z.enum(["pending", "processing", "completed", "failed"]).optional(),
+  status: z.enum(["pending", "processing", "completed", "failed", "cancelled"]).optional(),
   totalCompounds: z.number().int().nonnegative().optional(),
   processedCompounds: z.number().int().nonnegative().optional(),
   inputFormat: z.enum(["csv", "sdf", "json"]),

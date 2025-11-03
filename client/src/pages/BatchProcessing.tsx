@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
-import { Upload, Download, FileText, CheckCircle2, XCircle, AlertCircle, Eye, FileSpreadsheet } from "lucide-react";
+import { Upload, Download, FileText, CheckCircle2, XCircle, AlertCircle, Eye, FileSpreadsheet, X } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { queryClient } from "@/lib/queryClient";
@@ -25,7 +25,7 @@ interface BatchResult {
 
 interface BatchStatusData {
   success: boolean;
-  status: "pending" | "processing" | "completed" | "failed";
+  status: "pending" | "processing" | "completed" | "failed" | "cancelled";
   total_compounds: number;
   processed_compounds: number;
   results: BatchResult[] | null;
@@ -49,7 +49,7 @@ export default function BatchProcessing() {
     refetchInterval: (query) => {
       const data = query.state.data;
       if (!data) return false;
-      if (data.status === "completed" || data.status === "failed") {
+      if (data.status === "completed" || data.status === "failed" || data.status === "cancelled") {
         return false;
       }
       return 2000;
@@ -92,6 +92,35 @@ export default function BatchProcessing() {
     onError: (error: Error) => {
       toast({
         title: "Upload failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: async (jobId: number) => {
+      const response = await fetch(`/api/cancel-batch/${jobId}`, {
+        method: "POST",
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || "Failed to cancel batch job");
+      }
+
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Batch job cancelled",
+        description: "Processing stopped successfully",
+      });
+      queryClient.invalidateQueries({ queryKey: ["batch-status", batchJobId] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Cancel failed",
         description: error.message,
         variant: "destructive",
       });
@@ -151,6 +180,12 @@ export default function BatchProcessing() {
   const handleReset = () => {
     setSelectedFile(null);
     setBatchJobId(null);
+  };
+
+  const handleCancel = () => {
+    if (batchJobId) {
+      cancelMutation.mutate(batchJobId);
+    }
   };
 
   const handleDownloadTemplate = () => {
@@ -273,6 +308,8 @@ $$$$
         return "secondary";
       case "failed":
         return "destructive";
+      case "cancelled":
+        return "outline";
       default:
         return "secondary";
     }
@@ -425,9 +462,23 @@ $$$$
                   Batch Job #{batchJobId}
                 </CardDescription>
               </div>
-              <Badge variant={getStatusBadgeVariant(statusData.status)} data-testid="badge-status">
-                {statusData.status.charAt(0).toUpperCase() + statusData.status.slice(1)}
-              </Badge>
+              <div className="flex items-center gap-2">
+                <Badge variant={getStatusBadgeVariant(statusData.status)} data-testid="badge-status">
+                  {statusData.status.charAt(0).toUpperCase() + statusData.status.slice(1)}
+                </Badge>
+                {statusData.status === "processing" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleCancel}
+                    disabled={cancelMutation.isPending}
+                    data-testid="button-cancel-batch"
+                  >
+                    <X className="w-4 h-4 mr-2" />
+                    {cancelMutation.isPending ? "Cancelling..." : "Cancel"}
+                  </Button>
+                )}
+              </div>
             </div>
           </CardHeader>
           <CardContent className="space-y-4">

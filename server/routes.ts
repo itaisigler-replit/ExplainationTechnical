@@ -816,6 +816,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const results: any[] = [];
 
           for (let i = 0; i < compounds.length; i++) {
+            // CHECK FOR CANCELLATION - Add this at start of loop
+            const currentJob = await storage.getBatchJob(batchJob.id);
+            if (currentJob?.status === "cancelled") {
+              console.log(`Batch job ${batchJob.id} was cancelled by user`);
+              break; // Stop processing
+            }
+
             const { identifier, type } = compounds[i];
             
             try {
@@ -862,16 +869,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
             // Update progress
             await storage.updateBatchJob(batchJob.id, {
               processedCompounds: i + 1,
+              results,
             });
           }
 
-          // Mark as completed
-          await storage.updateBatchJob(batchJob.id, {
-            status: "completed",
-            processedCompounds: compounds.length,
-            results,
-            completedAt: new Date(),
-          });
+          // After loop, check final status
+          const finalJob = await storage.getBatchJob(batchJob.id);
+          if (finalJob?.status === "cancelled") {
+            // Job was cancelled, don't mark as completed
+            console.log(`Batch job ${batchJob.id} finished as cancelled`);
+          } else {
+            // Normal completion
+            await storage.updateBatchJob(batchJob.id, {
+              status: "completed",
+              processedCompounds: compounds.length,
+              results,
+              completedAt: new Date(),
+            });
+          }
         } catch (err) {
           console.error("Error in batch processing:", err);
           await storage.updateBatchJob(batchJob.id, {
@@ -1218,6 +1233,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const results: any[] = [];
 
           for (let i = 0; i < dataItems.length; i++) {
+            // CHECK FOR CANCELLATION - Add this at start of loop
+            const currentJob = await storage.getBatchJob(batchJob.id);
+            if (currentJob?.status === "cancelled") {
+              console.log(`Batch job ${batchJob.id} was cancelled by user`);
+              break; // Stop processing
+            }
+
             const { identifier, type } = dataItems[i];
             
             try {
@@ -1239,6 +1261,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   });
                   await storage.updateBatchJob(batchJob.id, {
                     processedCompounds: i + 1,
+                    results,
                   });
                   continue;
                 }
@@ -1262,6 +1285,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   });
                   await storage.updateBatchJob(batchJob.id, {
                     processedCompounds: i + 1,
+                    results,
                   });
                   continue;
                 }
@@ -1300,15 +1324,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
             await storage.updateBatchJob(batchJob.id, {
               processedCompounds: i + 1,
+              results,
             });
           }
 
-          await storage.updateBatchJob(batchJob.id, {
-            status: "completed",
-            processedCompounds: dataItems.length,
-            results,
-            completedAt: new Date(),
-          });
+          // After loop, check final status
+          const finalJob = await storage.getBatchJob(batchJob.id);
+          if (finalJob?.status === "cancelled") {
+            // Job was cancelled, don't mark as completed
+            console.log(`Batch job ${batchJob.id} finished as cancelled`);
+          } else {
+            // Normal completion
+            await storage.updateBatchJob(batchJob.id, {
+              status: "completed",
+              processedCompounds: dataItems.length,
+              results,
+              completedAt: new Date(),
+            });
+          }
         } catch (err) {
           console.error("Error in batch processing:", err);
           await storage.updateBatchJob(batchJob.id, {
@@ -1361,6 +1394,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({
         success: false,
         error: "An unexpected error occurred while retrieving batch status.",
+      });
+    }
+  });
+
+  // POST /api/cancel-batch/:jobId - Cancel a running batch job
+  app.post("/api/cancel-batch/:jobId", async (req, res) => {
+    try {
+      const jobId = parseInt(req.params.jobId);
+      
+      if (isNaN(jobId)) {
+        return res.status(400).json({ success: false, error: "Invalid job ID" });
+      }
+
+      // Get current job status
+      const job = await storage.getBatchJob(jobId);
+      
+      if (!job) {
+        return res.status(404).json({ success: false, error: "Batch job not found" });
+      }
+
+      // Only allow cancelling jobs that are pending or processing
+      if (job.status !== "pending" && job.status !== "processing") {
+        return res.status(400).json({ 
+          success: false, 
+          error: `Cannot cancel job with status: ${job.status}` 
+        });
+      }
+
+      // Update status to cancelled
+      await storage.updateBatchJob(jobId, { 
+        status: "cancelled",
+        completedAt: new Date(),
+      });
+
+      res.json({ 
+        success: true, 
+        message: "Batch job cancelled successfully",
+        job_id: jobId,
+      });
+    } catch (error) {
+      console.error("Error cancelling batch job:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to cancel batch job" 
       });
     }
   });

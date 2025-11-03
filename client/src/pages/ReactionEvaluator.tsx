@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, Beaker, ArrowRight, BookOpen, ExternalLink } from "lucide-react";
+import { Loader2, Beaker, ArrowRight, BookOpen, ExternalLink, RotateCcw } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -148,6 +148,23 @@ export default function ReactionEvaluator() {
     }
   };
 
+  const handleClear = () => {
+    // Clear all input state
+    setCompoundName('');
+    setSmiles('');
+    setInputType('name');
+    setReactionType('base_hydrolysis');
+    
+    // Clear mutation data
+    identifyMutation.reset();
+    predictMutation.reset();
+    
+    toast({
+      title: 'Results cleared',
+      description: 'Ready for new analysis',
+    });
+  };
+
   const prediction = predictMutation.data?.prediction as ReactionPrediction | undefined;
   const isLoading = identifyMutation.isPending || predictMutation.isPending;
 
@@ -241,24 +258,37 @@ export default function ReactionEvaluator() {
               </RadioGroup>
             </div>
 
-            <Button
-              onClick={handlePredict}
-              disabled={isLoading || (inputType === 'name' ? !compoundName.trim() : !smiles.trim())}
-              className="w-full"
-              data-testid="button-predict-reaction"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Analyzing...
-                </>
-              ) : (
-                <>
-                  <Beaker className="mr-2 h-4 w-4" />
-                  Predict Reaction Products
-                </>
+            <div className="flex gap-2">
+              <Button
+                onClick={handlePredict}
+                disabled={isLoading || (inputType === 'name' ? !compoundName.trim() : !smiles.trim())}
+                className="flex-1"
+                data-testid="button-predict-reaction"
+              >
+                {isLoading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Analyzing...
+                  </>
+                ) : (
+                  <>
+                    <Beaker className="mr-2 h-4 w-4" />
+                    Predict Reaction Products
+                  </>
+                )}
+              </Button>
+              
+              {prediction && (
+                <Button
+                  onClick={handleClear}
+                  variant="outline"
+                  data-testid="button-clear-results"
+                >
+                  <RotateCcw className="w-4 h-4 mr-2" />
+                  Clear
+                </Button>
               )}
-            </Button>
+            </div>
 
             {isLoading && (
               <Alert data-testid="loading-indicator">

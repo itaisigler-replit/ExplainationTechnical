@@ -16,7 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2, LineChart, Info, Download } from "lucide-react";
+import { Loader2, LineChart, Info, Download, RotateCcw } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import {
@@ -77,6 +77,7 @@ export default function SpectrumAnalyzer() {
   const [smiles, setSmiles] = useState('');
   const [analysisType, setAnalysisType] = useState<'esi_positive' | 'esi_negative'>('esi_positive');
   const [compoundId, setCompoundId] = useState<number | null>(null);
+  const [lastAnalyzedMode, setLastAnalyzedMode] = useState<'esi_positive' | 'esi_negative' | null>(null);
   const { toast } = useToast();
 
   // Identify compound
@@ -106,6 +107,17 @@ export default function SpectrumAnalyzer() {
     mutationFn: async (data: { compound_id: number; analysis_type: string }) => {
       return apiRequest<PredictMsResponse>("POST", "/api/predict-ms", data);
     },
+    onSuccess: (data, variables) => {
+      if (data.success && data.analysis_result) {
+        setLastAnalyzedMode(variables.analysis_type as typeof analysisType);
+      } else {
+        toast({
+          title: "Prediction failed",
+          description: data.error || "Could not predict mass spectrum",
+          variant: "destructive",
+        });
+      }
+    },
     onError: () => {
       toast({
         title: "Prediction failed",
@@ -115,14 +127,50 @@ export default function SpectrumAnalyzer() {
     },
   });
 
+
   const handleAnalyze = () => {
-    const input = inputType === 'name' ? { name: compoundName } : { smiles };
-    identifyMutation.mutate(input);
+    // Validate input is not empty or whitespace-only
+    const input = inputType === 'name' ? compoundName.trim() : smiles.trim();
+    
+    if (!input) {
+      toast({
+        title: "Invalid input",
+        description: "Please enter a compound name or SMILES notation",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const requestData = inputType === 'name' ? { name: compoundName } : { smiles };
+    identifyMutation.mutate(requestData);
+  };
+
+  const handleClear = () => {
+    // Clear all state
+    setCompoundName('');
+    setSmiles('');
+    setCompoundId(null);
+    setInputType('name');
+    setAnalysisType('esi_positive');
+    setLastAnalyzedMode(null);
+    
+    // Clear mutation data
+    identifyMutation.reset();
+    predictMutation.reset();
+    
+    toast({
+      title: 'Results cleared',
+      description: 'Ready for new analysis',
+    });
   };
 
   const compound = identifyMutation.data?.compound;
   const msData = predictMutation.data?.analysis_result;
   const isLoading = identifyMutation.isPending || predictMutation.isPending;
+  const showResults = compound && msData && lastAnalyzedMode === analysisType;
+  
+  // Check if mode has changed and needs re-analysis
+  const needsReanalysis = compound && msData && lastAnalyzedMode !== analysisType;
 
   // Prepare chart data
   const chartData = msData
@@ -233,41 +281,71 @@ export default function SpectrumAnalyzer() {
             {/* Analysis Type */}
             <div className="space-y-2">
               <Label>Ionization Mode</Label>
-              <Tabs value={analysisType} onValueChange={(v) => setAnalysisType(v as any)}>
+              <Tabs value={analysisType} onValueChange={(v) => setAnalysisType(v as typeof analysisType)}>
                 <TabsList className="grid w-full grid-cols-2">
-                  <TabsTrigger value="esi_positive" data-testid="tab-esi-positive">
+                  <TabsTrigger 
+                    value="esi_positive" 
+                    data-testid="tab-esi-positive"
+                  >
                     ESI+ (Positive)
                   </TabsTrigger>
-                  <TabsTrigger value="esi_negative" data-testid="tab-esi-negative">
+                  <TabsTrigger 
+                    value="esi_negative" 
+                    data-testid="tab-esi-negative"
+                  >
                     ESI- (Negative)
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
+              
+              {/* Alert when mode changed but spectrum not regenerated */}
+              {needsReanalysis && (
+                <Alert className="mt-2" data-testid="alert-needs-reanalysis">
+                  <Info className="h-4 w-4" />
+                  <AlertDescription>
+                    Mode changed to {analysisType === 'esi_positive' ? 'ESI+' : 'ESI-'}. 
+                    Click "Generate Spectrum" to update the analysis.
+                  </AlertDescription>
+                </Alert>
+              )}
             </div>
 
-            <Button
-              onClick={handleAnalyze}
-              disabled={isLoading || (inputType === 'name' ? !compoundName.trim() : !smiles.trim())}
-              className="w-full"
-              data-testid="button-analyze-spectrum"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Analyzing...
-                </>
-              ) : (
-                <>
-                  <LineChart className="mr-2 h-4 w-4" />
-                  Generate Spectrum
-                </>
+            <div className="flex gap-2">
+              <Button
+                onClick={handleAnalyze}
+                disabled={isLoading || (inputType === 'name' ? !compoundName.trim() : !smiles.trim())}
+                className="flex-1"
+                data-testid="button-analyze-spectrum"
+              >
+                {isLoading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Analyzing...
+                  </>
+                ) : (
+                  <>
+                    <LineChart className="mr-2 h-4 w-4" />
+                    Generate Spectrum
+                  </>
+                )}
+              </Button>
+              
+              {(compound || msData) && (
+                <Button
+                  onClick={handleClear}
+                  variant="outline"
+                  data-testid="button-clear-results"
+                >
+                  <RotateCcw className="w-4 h-4 mr-2" />
+                  Clear
+                </Button>
               )}
-            </Button>
+            </div>
           </CardContent>
         </Card>
 
         {/* Results */}
-        {compound && msData && (
+        {showResults && (
           <div className="space-y-6">
             {/* Compound Info */}
             <Card>

@@ -3,7 +3,6 @@ import { Search, X, Loader2, ChevronDown, Beaker } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card } from '@/components/ui/card';
 import {
   Command,
   CommandEmpty,
@@ -166,133 +165,140 @@ export function AutocompleteSearch({ onSearch, placeholder, className }: Autocom
           </PopoverContent>
         </Popover>
 
-        {/* Autocomplete Search Input */}
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                ref={inputRef}
-                type="text"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setOpen(true);
-                }}
-                onFocus={() => setOpen(true)}
-                onKeyDown={handleKeyDown}
-                placeholder={placeholder || `Search 200M+ molecules by ${searchModes.find(m => m.value === searchMode)?.label}...`}
-                className="pl-10 pr-10"
-                data-testid="input-autocomplete-search"
-              />
-              {query && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2 p-0"
-                  onClick={handleClear}
-                  data-testid="button-clear-search"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              )}
-              {isLoadingSuggestions && (
-                <Loader2 className="absolute right-10 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />
-              )}
-            </div>
-          </PopoverTrigger>
-          
-          <PopoverContent className="w-[600px] p-0" align="start">
-            <Command>
-              <CommandList className="max-h-[400px]">
-                {query.length < 2 && recentSearches.length > 0 && (
-                  <CommandGroup heading="Recent Searches">
-                    {recentSearches.map((search, idx) => (
-                      <CommandItem
-                        key={idx}
-                        onSelect={() => {
-                          setQuery(search);
-                          handleSearch(search);
-                        }}
-                        className="cursor-pointer"
-                        data-testid={`recent-search-${idx}`}
-                      >
-                        <Search className="mr-2 h-4 w-4" />
-                        {search}
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                )}
-                
-                {isLoadingSuggestions && (
-                  <CommandEmpty>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Searching databases...
-                  </CommandEmpty>
-                )}
-                
-                {!isLoadingSuggestions && query.length >= 2 && suggestions.length === 0 && (
-                  <CommandEmpty>No molecules found. Try a different search term.</CommandEmpty>
-                )}
-                
-                {suggestions.length > 0 && (
-                  <CommandGroup heading="Suggestions">
-                    {suggestions.map((suggestion) => (
-                      <CommandItem
-                        key={suggestion.id}
-                        onSelect={() => {
-                          setQuery(suggestion.name || suggestion.cas || suggestion.smiles || '');
-                          handleSearch(suggestion.name || suggestion.cas || suggestion.smiles);
-                        }}
-                        className="cursor-pointer"
-                        data-testid={`suggestion-${suggestion.id}`}
-                      >
-                        <div className="flex w-full items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            {suggestion.preview ? (
-                              <img 
-                                src={suggestion.preview} 
-                                alt={suggestion.name}
-                                className="h-12 w-12 rounded border bg-white p-1"
-                              />
-                            ) : (
-                              <div className="flex h-12 w-12 items-center justify-center rounded border bg-muted">
-                                <Beaker className="h-6 w-6 text-muted-foreground" />
+        {/* Search Input with Autocomplete */}
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none z-10" />
+          <Input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (e.target.value.length >= 2) {
+                setOpen(true);
+              }
+            }}
+            onFocus={() => {
+              if (query.length >= 2 || recentSearches.length > 0) {
+                setOpen(true);
+              }
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder={placeholder || `Search 200M+ molecules by ${searchModes.find(m => m.value === searchMode)?.label}...`}
+            className="pl-10 pr-10"
+            data-testid="input-autocomplete-search"
+          />
+          {query && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2 p-0 z-10"
+              onClick={handleClear}
+              data-testid="button-clear-search"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          )}
+          {isLoadingSuggestions && (
+            <Loader2 className="absolute right-10 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground pointer-events-none z-10" />
+          )}
+
+          {/* Autocomplete Suggestions Dropdown */}
+          {open && (query.length >= 2 || recentSearches.length > 0) && (
+            <div className="absolute top-full left-0 right-0 mt-1 z-50">
+              <div className="w-full rounded-md border bg-popover p-0 text-popover-foreground shadow-md outline-none">
+                <Command>
+                  <CommandList className="max-h-[400px]">
+                    {query.length < 2 && recentSearches.length > 0 && (
+                      <CommandGroup heading="Recent Searches">
+                        {recentSearches.map((search, idx) => (
+                          <CommandItem
+                            key={idx}
+                            onSelect={() => {
+                              setQuery(search);
+                              handleSearch(search);
+                            }}
+                            className="cursor-pointer"
+                            data-testid={`recent-search-${idx}`}
+                          >
+                            <Search className="mr-2 h-4 w-4" />
+                            {search}
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    )}
+                    
+                    {isLoadingSuggestions && (
+                      <CommandEmpty>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Searching databases...
+                      </CommandEmpty>
+                    )}
+                    
+                    {!isLoadingSuggestions && query.length >= 2 && suggestions.length === 0 && (
+                      <CommandEmpty>No molecules found. Try a different search term.</CommandEmpty>
+                    )}
+                    
+                    {suggestions.length > 0 && (
+                      <CommandGroup heading="Suggestions">
+                        {suggestions.map((suggestion) => (
+                          <CommandItem
+                            key={suggestion.id}
+                            onSelect={() => {
+                              setQuery(suggestion.name || suggestion.cas || suggestion.smiles || '');
+                              handleSearch(suggestion.name || suggestion.cas || suggestion.smiles);
+                            }}
+                            className="cursor-pointer"
+                            data-testid={`suggestion-${suggestion.id}`}
+                          >
+                            <div className="flex w-full items-center justify-between">
+                              <div className="flex items-center gap-3">
+                                {suggestion.preview ? (
+                                  <img 
+                                    src={suggestion.preview} 
+                                    alt={suggestion.name}
+                                    className="h-12 w-12 rounded border bg-white p-1"
+                                  />
+                                ) : (
+                                  <div className="flex h-12 w-12 items-center justify-center rounded border bg-muted">
+                                    <Beaker className="h-6 w-6 text-muted-foreground" />
+                                  </div>
+                                )}
+                                <div>
+                                  <div className="font-medium">{suggestion.name}</div>
+                                  <div className="flex gap-2 text-sm text-muted-foreground">
+                                    {suggestion.cas && <span>CAS: {suggestion.cas}</span>}
+                                    {suggestion.formula && <span>{suggestion.formula}</span>}
+                                  </div>
+                                </div>
                               </div>
-                            )}
-                            <div>
-                              <div className="font-medium">{suggestion.name}</div>
-                              <div className="flex gap-2 text-sm text-muted-foreground">
-                                {suggestion.cas && <span>CAS: {suggestion.cas}</span>}
-                                {suggestion.formula && <span>{suggestion.formula}</span>}
-                              </div>
+                              <Badge variant="outline" className="ml-2">
+                                {suggestion.source}
+                              </Badge>
                             </div>
-                          </div>
-                          <Badge variant="outline" className="ml-2">
-                            {suggestion.source}
-                          </Badge>
-                        </div>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                )}
-                
-                {query.length >= 2 && !isLoadingSuggestions && (
-                  <CommandGroup>
-                    <CommandItem
-                      onSelect={() => handleSearch()}
-                      className="cursor-pointer justify-center text-primary"
-                      data-testid="search-all-databases"
-                    >
-                      <Search className="mr-2 h-4 w-4" />
-                      Search all databases for "{query}"
-                    </CommandItem>
-                  </CommandGroup>
-                )}
-              </CommandList>
-            </Command>
-          </PopoverContent>
-        </Popover>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    )}
+                    
+                    {query.length >= 2 && !isLoadingSuggestions && (
+                      <CommandGroup>
+                        <CommandItem
+                          onSelect={() => handleSearch()}
+                          className="cursor-pointer justify-center text-primary"
+                          data-testid="search-all-databases"
+                        >
+                          <Search className="mr-2 h-4 w-4" />
+                          Search all databases for "{query}"
+                        </CommandItem>
+                      </CommandGroup>
+                    )}
+                  </CommandList>
+                </Command>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Search Button */}
         <Button 

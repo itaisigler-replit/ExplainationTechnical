@@ -1,5 +1,5 @@
 import Tesseract from 'tesseract.js';
-import { Jimp } from 'jimp';
+import { Jimp, JimpMime, intToRGBA } from 'jimp';
 
 export interface ExtractedPeak {
   mz: number;
@@ -47,7 +47,7 @@ export class SpectrumOCR {
       image.normalize();
       
       // Get buffer
-      return await image.getBufferAsync(Jimp.MIME_PNG);
+      return await image.getBuffer(JimpMime.png);
     } catch (error) {
       console.error('Image preprocessing error:', error);
       return imageBuffer; // Return original if preprocessing fails
@@ -67,7 +67,7 @@ export class SpectrumOCR {
     ];
 
     for (const pattern of patterns) {
-      const matches = text.matchAll(pattern);
+      const matches = Array.from(text.matchAll(pattern));
       for (const match of matches) {
         const value = parseFloat(match[1]);
         if (!isNaN(value) && value > 10 && value < 2000) {
@@ -93,7 +93,7 @@ export class SpectrumOCR {
     ];
 
     for (const pattern of patterns) {
-      const matches = text.matchAll(pattern);
+      const matches = Array.from(text.matchAll(pattern));
       for (const match of matches) {
         const value = parseFloat(match[1]);
         if (!isNaN(value) && value >= 0 && value <= 100) {
@@ -125,7 +125,7 @@ export class SpectrumOCR {
       for (let x = 0; x < width; x++) {
         let columnDarkness = 0;
         for (let y = 0; y < height; y++) {
-          const pixel = Jimp.intToRGBA(image.getPixelColor(x, y));
+          const pixel = intToRGBA(image.getPixelColor(x, y));
           const brightness = (pixel.r + pixel.g + pixel.b) / 3;
           if (brightness < threshold) {
             columnDarkness++;
@@ -171,7 +171,7 @@ export class SpectrumOCR {
         for (const x of group) {
           let columnHeight = 0;
           for (let y = 0; y < height; y++) {
-            const pixel = Jimp.intToRGBA(image.getPixelColor(x, y));
+            const pixel = intToRGBA(image.getPixelColor(x, y));
             const brightness = (pixel.r + pixel.g + pixel.b) / 3;
             if (brightness < threshold) {
               columnHeight++;

@@ -1,5 +1,5 @@
 import Tesseract from 'tesseract.js';
-import Jimp from 'jimp';
+import { Jimp } from 'jimp';
 
 export interface ExtractedPeak {
   mz: number;

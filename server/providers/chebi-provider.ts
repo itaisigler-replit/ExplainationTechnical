@@ -88,4 +88,15 @@ export class ChEBIProvider extends BaseProvider {
       confidence: 85,
     })).filter((mol: MoleculeDTO) => mol.smiles || mol.inchiKey);
   }
+
+  /**
+   * ChEBI health check - fail fast due to test endpoint issues
+   * Override base health check to prevent blocking provider status endpoint
+   */
+  async healthCheck(): Promise<boolean> {
+    // ChEBI test endpoint returns 500 errors - return false to mark as disconnected
+    // This prevents the provider status endpoint from hanging
+    // TODO: Find working ChEBI health check endpoint or fix API integration
+    return false;
+  }
 }

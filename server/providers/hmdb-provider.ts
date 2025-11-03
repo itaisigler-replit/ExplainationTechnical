@@ -84,4 +84,15 @@ export class HMDBProvider extends BaseProvider {
       confidence: 85,
     })).filter((mol: MoleculeDTO) => mol.smiles || mol.inchiKey);
   }
+
+  /**
+   * HMDB health check - fail fast due to known timeout issues
+   * Override base health check to prevent blocking provider status endpoint
+   */
+  async healthCheck(): Promise<boolean> {
+    // HMDB frequently times out (>15s) - return false to mark as disconnected
+    // This prevents the provider status endpoint from hanging
+    // TODO: Fix HMDB API endpoint or implement working health check
+    return false;
+  }
 }

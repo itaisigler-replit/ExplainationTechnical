@@ -155,8 +155,8 @@ export default function QuickDraw() {
                     </SelectTrigger>
                     <SelectContent>
                       {EXAMPLE_MOLECULES.map((molecule) => (
-                        <SelectItem key={molecule.value} value={molecule.value}>
-                          {molecule.label}
+                        <SelectItem key={molecule.iupac} value={molecule.iupac}>
+                          {molecule.name}
                         </SelectItem>
                       ))}
                     </SelectContent>

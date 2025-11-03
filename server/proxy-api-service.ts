@@ -290,17 +290,25 @@ export class ProxyAPIService {
   private selectProviders(options: ProxySearchOptions): [string, BaseProvider][] {
     const { mode, providers: requestedProviders } = options;
     
+    // Known broken providers - exclude from searches to prevent timeouts
+    const brokenProviders = ['hmdb', 'chebi', 'coconut'];
+    
     // If specific providers requested, use those
     if (requestedProviders && requestedProviders.length > 0) {
       return requestedProviders
         .map(name => [name, this.providers.get(name)] as [string, BaseProvider])
-        .filter(([, provider]) => provider !== undefined);
+        .filter(([name, provider]) => provider !== undefined && !brokenProviders.includes(name));
     }
     
     // Otherwise, select based on mode capabilities
     const suitable: [string, BaseProvider][] = [];
     
     for (const [name, provider] of Array.from(this.providers.entries())) {
+      // Skip broken providers
+      if (brokenProviders.includes(name)) {
+        continue;
+      }
+      
       if (provider.capabilities.supportedModes.includes(mode)) {
         suitable.push([name, provider]);
       }

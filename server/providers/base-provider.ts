@@ -65,12 +65,14 @@ export abstract class BaseProvider {
   protected abstract normalizeResponse(data: any): MoleculeDTO[];
   
   /**
-   * Check provider health
+   * Check provider health with a simple test query
+   * Override this method in providers that need custom health checks
    */
   async healthCheck(): Promise<boolean> {
     try {
-      const response = await fetch(this.baseUrl, { method: 'HEAD', signal: AbortSignal.timeout(5000) });
-      return response.ok;
+      // Default: try a simple name search for a common compound (water)
+      const results = await this.search({ mode: 'name', query: 'water', limit: 1 });
+      return results.length > 0;
     } catch {
       return false;
     }

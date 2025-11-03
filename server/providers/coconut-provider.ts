@@ -97,4 +97,15 @@ export class COCONUTProvider extends BaseProvider {
       confidence: 80,
     })).filter((mol: MoleculeDTO) => mol.smiles && mol.inchiKey);
   }
+
+  /**
+   * COCONUT health check - fail fast due to API endpoint issues
+   * Override base health check to prevent blocking provider status endpoint
+   */
+  async healthCheck(): Promise<boolean> {
+    // COCONUT API returns "route not found" errors - return false to mark as disconnected
+    // This prevents the provider status endpoint from hanging
+    // TODO: Fix COCONUT API endpoint URL or implement working health check
+    return false;
+  }
 }

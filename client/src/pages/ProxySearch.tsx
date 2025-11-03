@@ -26,6 +26,9 @@ import {
   FlaskConical,
   Activity,
   X,
+  Info,
+  AlertTriangle,
+  TrendingUp,
 } from 'lucide-react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { apiRequest, queryClient } from '@/lib/queryClient';
@@ -60,6 +63,770 @@ interface AIProgressUpdate {
   estimatedTimeRemaining?: number;
 }
 
+interface Fragment {
+  mz: number;
+  formula: string;
+  mechanism: string;
+  intensity: string;
+}
+
+interface Product {
+  smiles?: string;
+  name: string;
+  mechanism: string;
+  rate?: string;
+  yield?: string;
+}
+
+interface Route {
+  steps: any[];
+  startingMaterials: string[];
+  yields?: string;
+  difficulty?: string;
+}
+
+interface Interaction {
+  pathway: string;
+  severity: 'high' | 'moderate' | 'low';
+  management: string;
+  description?: string;
+}
+
+interface CacheStats {
+  entries: number;
+  hitRate: number;
+  memoryUsage: string;
+}
+
+interface DiagnosticIon {
+  mz: number;
+  description?: string;
+}
+
+interface FragmentationResult {
+  fragments: Array<{
+    mz: number;
+    formula: string;
+    mechanism: string;
+    intensity: string;
+  }>;
+  diagnosticIons?: DiagnosticIon[];
+}
+
+interface ReactionResult {
+  products: Array<{
+    smiles?: string;
+    name: string;
+    mechanism: string;
+    rate?: string;
+    yield?: string;
+  }>;
+  recommendations?: string[];
+}
+
+interface RetrosynthesisResult {
+  routes: Array<{
+    steps: any[];
+    startingMaterials: string[];
+    yields?: string;
+    difficulty?: string;
+  }>;
+}
+
+interface DrugInteractionResult {
+  interactions: Interaction[];
+  monitoring?: string;
+}
+
+type AIMainResult = FragmentationResult | ReactionResult | RetrosynthesisResult | DrugInteractionResult | string;
+
+interface AIAnalysisResult {
+  mainResult: AIMainResult;
+  confidence: number;
+  references?: any[];
+  warnings?: string[];
+}
+
+function AIResultDisplay({ result, type }: { result: AIAnalysisResult; type: string }) {
+  if (!result || !result.mainResult) {
+    return (
+      <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertDescription>
+          Unable to parse AI response. Please try again.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  const mainResult = result.mainResult;
+
+  const getConfidenceColor = (confidence: number) => {
+    if (confidence >= 85) return 'bg-green-500';
+    if (confidence >= 70) return 'bg-yellow-500';
+    return 'bg-orange-500';
+  };
+
+  const getSeverityVariant = (severity: string): 'default' | 'destructive' | 'secondary' => {
+    switch (severity) {
+      case 'high': return 'destructive';
+      case 'moderate': return 'secondary';
+      case 'low': return 'default';
+      default: return 'default';
+    }
+  };
+
+  if (type === 'fragmentation') {
+    if (typeof mainResult === 'string') {
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 mb-4">
+            <Badge className={getConfidenceColor(result.confidence)}>
+              {result.confidence}% Confidence
+            </Badge>
+            <span className="text-sm text-muted-foreground">Fragmentation Analysis</span>
+          </div>
+          <div className="prose prose-sm max-w-none dark:prose-invert">
+            {mainResult.split('\n\n').map((paragraph: string, idx: number) => (
+              <p key={idx} className="text-sm leading-relaxed mb-3">
+                {paragraph}
+              </p>
+            ))}
+          </div>
+          {result.references && result.references.length > 0 && (
+            <Alert>
+              <Info className="h-4 w-4" />
+              <AlertDescription>
+                <div className="space-y-1">
+                  <div className="font-semibold text-sm">References:</div>
+                  <ul className="list-disc list-inside text-sm space-y-1">
+                    {result.references.map((ref: any, idx: number) => (
+                      <li key={idx}>{typeof ref === 'string' ? ref : ref.title || ref.name}</li>
+                    ))}
+                  </ul>
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
+          {result.warnings && result.warnings.length > 0 && (
+            <Alert variant="destructive">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>
+                <div className="space-y-1">
+                  <div className="font-semibold text-sm">Warnings:</div>
+                  <ul className="list-disc list-inside text-sm space-y-1">
+                    {result.warnings.map((warning: string, idx: number) => (
+                      <li key={idx}>{warning}</li>
+                    ))}
+                  </ul>
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
+        </div>
+      );
+    }
+
+    try {
+      const fragmentationData = mainResult as FragmentationResult;
+      
+      if (!fragmentationData.fragments || !Array.isArray(fragmentationData.fragments)) {
+        return (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>
+              Unable to parse fragmentation data. Please try again.
+            </AlertDescription>
+          </Alert>
+        );
+      }
+
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 mb-4">
+            <Badge className={getConfidenceColor(result.confidence)}>
+              {result.confidence}% Confidence
+            </Badge>
+            <span className="text-sm text-muted-foreground">MS Fragmentation Pattern</span>
+          </div>
+
+          <div className="rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>m/z</TableHead>
+                  <TableHead>Formula</TableHead>
+                  <TableHead>Mechanism</TableHead>
+                  <TableHead>Intensity</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {fragmentationData.fragments.map((frag: Fragment, idx: number) => (
+                  <TableRow key={idx}>
+                    <TableCell className="font-mono font-semibold">
+                      {frag.mz}
+                    </TableCell>
+                    <TableCell className="font-mono text-sm">
+                      {frag.formula}
+                    </TableCell>
+                    <TableCell className="text-sm max-w-md">
+                      {frag.mechanism}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={
+                        frag.intensity === 'high' ? 'default' : 
+                        frag.intensity === 'medium' ? 'secondary' : 
+                        'outline'
+                      }>
+                        {frag.intensity}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+
+          {fragmentationData.diagnosticIons && Array.isArray(fragmentationData.diagnosticIons) && fragmentationData.diagnosticIons.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <FlaskConical className="h-4 w-4" />
+                  Diagnostic Ions
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  {fragmentationData.diagnosticIons.map((ion: DiagnosticIon, idx: number) => (
+                    <div key={idx} className="flex items-center gap-2 text-sm">
+                      <Badge variant="outline" className="font-mono">
+                        m/z {ion.mz}
+                      </Badge>
+                      {ion.description && (
+                        <span className="text-muted-foreground">{ion.description}</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      );
+    } catch (error) {
+      console.error('Error rendering fragmentation results:', error);
+      return (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            Unable to parse fragmentation data. Please try again.
+          </AlertDescription>
+        </Alert>
+      );
+    }
+  }
+
+  if (type === 'reaction') {
+    if (typeof mainResult === 'string') {
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 mb-4">
+            <Badge className={getConfidenceColor(result.confidence)}>
+              {result.confidence}% Confidence
+            </Badge>
+            <span className="text-sm text-muted-foreground">Reaction Analysis</span>
+          </div>
+          <div className="prose prose-sm max-w-none dark:prose-invert">
+            {mainResult.split('\n\n').map((paragraph: string, idx: number) => (
+              <p key={idx} className="text-sm leading-relaxed mb-3">
+                {paragraph}
+              </p>
+            ))}
+          </div>
+          {result.references && result.references.length > 0 && (
+            <Alert>
+              <Info className="h-4 w-4" />
+              <AlertDescription>
+                <div className="space-y-1">
+                  <div className="font-semibold text-sm">References:</div>
+                  <ul className="list-disc list-inside text-sm space-y-1">
+                    {result.references.map((ref: any, idx: number) => (
+                      <li key={idx}>{typeof ref === 'string' ? ref : ref.title || ref.name}</li>
+                    ))}
+                  </ul>
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
+          {result.warnings && result.warnings.length > 0 && (
+            <Alert variant="destructive">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>
+                <div className="space-y-1">
+                  <div className="font-semibold text-sm">Warnings:</div>
+                  <ul className="list-disc list-inside text-sm space-y-1">
+                    {result.warnings.map((warning: string, idx: number) => (
+                      <li key={idx}>{warning}</li>
+                    ))}
+                  </ul>
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
+        </div>
+      );
+    }
+
+    try {
+      const reactionData = mainResult as ReactionResult;
+      
+      if (!reactionData.products || !Array.isArray(reactionData.products)) {
+        return (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>
+              Unable to parse reaction data. Please try again.
+            </AlertDescription>
+          </Alert>
+        );
+      }
+
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 mb-4">
+            <Badge className={getConfidenceColor(result.confidence)}>
+              {result.confidence}% Confidence
+            </Badge>
+            <span className="text-sm text-muted-foreground">Degradation Products</span>
+          </div>
+
+          <div className="grid gap-4">
+            {reactionData.products.map((product: Product, idx: number) => (
+              <Card key={idx}>
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-base">{product.name}</CardTitle>
+                    {product.rate && (
+                      <Badge variant="outline">
+                        <TrendingUp className="mr-1 h-3 w-3" />
+                        {product.rate}
+                      </Badge>
+                    )}
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {product.smiles && (
+                    <div>
+                      <span className="text-xs font-medium text-muted-foreground">SMILES:</span>
+                      <div className="font-mono text-sm bg-muted p-2 rounded mt-1">
+                        {product.smiles}
+                      </div>
+                    </div>
+                  )}
+                  <div>
+                    <span className="text-xs font-medium text-muted-foreground">Mechanism:</span>
+                    <p className="text-sm mt-1 leading-relaxed">{product.mechanism}</p>
+                  </div>
+                  {product.yield && (
+                    <div className="flex items-center gap-2 text-sm">
+                      <span className="text-muted-foreground">Expected Yield:</span>
+                      <Badge variant="secondary">{product.yield}</Badge>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          {reactionData.recommendations && Array.isArray(reactionData.recommendations) && reactionData.recommendations.length > 0 && (
+            <Alert>
+              <Info className="h-4 w-4" />
+              <AlertDescription>
+                <div className="space-y-1">
+                  <div className="font-semibold text-sm">Recommendations:</div>
+                  <ul className="list-disc list-inside text-sm space-y-1">
+                    {reactionData.recommendations.map((rec: string, idx: number) => (
+                      <li key={idx}>{rec}</li>
+                    ))}
+                  </ul>
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
+        </div>
+      );
+    } catch (error) {
+      console.error('Error rendering reaction results:', error);
+      return (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            Unable to parse reaction data. Please try again.
+          </AlertDescription>
+        </Alert>
+      );
+    }
+  }
+
+  if (type === 'retrosynthesis') {
+    if (typeof mainResult === 'string') {
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 mb-4">
+            <Badge className={getConfidenceColor(result.confidence)}>
+              {result.confidence}% Confidence
+            </Badge>
+            <span className="text-sm text-muted-foreground">Retrosynthesis Analysis</span>
+          </div>
+          <div className="prose prose-sm max-w-none dark:prose-invert">
+            {mainResult.split('\n\n').map((paragraph: string, idx: number) => (
+              <p key={idx} className="text-sm leading-relaxed mb-3">
+                {paragraph}
+              </p>
+            ))}
+          </div>
+          {result.references && result.references.length > 0 && (
+            <Alert>
+              <Info className="h-4 w-4" />
+              <AlertDescription>
+                <div className="space-y-1">
+                  <div className="font-semibold text-sm">References:</div>
+                  <ul className="list-disc list-inside text-sm space-y-1">
+                    {result.references.map((ref: any, idx: number) => (
+                      <li key={idx}>{typeof ref === 'string' ? ref : ref.title || ref.name}</li>
+                    ))}
+                  </ul>
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
+          {result.warnings && result.warnings.length > 0 && (
+            <Alert variant="destructive">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>
+                <div className="space-y-1">
+                  <div className="font-semibold text-sm">Warnings:</div>
+                  <ul className="list-disc list-inside text-sm space-y-1">
+                    {result.warnings.map((warning: string, idx: number) => (
+                      <li key={idx}>{warning}</li>
+                    ))}
+                  </ul>
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
+        </div>
+      );
+    }
+
+    try {
+      const retrosynthesisData = mainResult as RetrosynthesisResult;
+      
+      if (!retrosynthesisData.routes || !Array.isArray(retrosynthesisData.routes)) {
+        return (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>
+              Unable to parse retrosynthesis data. Please try again.
+            </AlertDescription>
+          </Alert>
+        );
+      }
+
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 mb-4">
+            <Badge className={getConfidenceColor(result.confidence)}>
+              {result.confidence}% Confidence
+            </Badge>
+            <span className="text-sm text-muted-foreground">Synthetic Routes</span>
+          </div>
+
+          <div className="space-y-4">
+            {retrosynthesisData.routes.map((route: Route, idx: number) => (
+              <Card key={idx}>
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-base">Route {idx + 1}</CardTitle>
+                    <div className="flex gap-2">
+                      {route.difficulty && (
+                        <Badge variant={
+                          route.difficulty === 'easy' ? 'default' :
+                          route.difficulty === 'moderate' ? 'secondary' :
+                          'outline'
+                        }>
+                          {route.difficulty}
+                        </Badge>
+                      )}
+                      {route.yields && (
+                        <Badge variant="outline">{route.yields} overall yield</Badge>
+                      )}
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {route.startingMaterials && Array.isArray(route.startingMaterials) && (
+                    <div>
+                      <div className="text-xs font-medium text-muted-foreground mb-2">
+                        Starting Materials:
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {route.startingMaterials.map((material: string, i: number) => (
+                          <Badge key={i} variant="secondary" className="font-mono text-xs">
+                            {material}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {route.steps && Array.isArray(route.steps) && route.steps.length > 0 && (
+                    <div>
+                      <div className="text-xs font-medium text-muted-foreground mb-2">
+                        Steps:
+                      </div>
+                      <div className="space-y-2">
+                        {route.steps.map((step: any, stepIdx: number) => (
+                          <div key={stepIdx} className="pl-4 border-l-2 border-primary/30">
+                            <div className="flex items-start gap-2">
+                              <Badge variant="outline" className="mt-0.5">{stepIdx + 1}</Badge>
+                              <div className="text-sm flex-1">
+                                {typeof step === 'string' ? step : step.description || step.reaction || 'Unknown step'}
+                                {typeof step === 'object' && step.conditions && (
+                                  <div className="text-xs text-muted-foreground mt-1">
+                                    Conditions: {step.conditions}
+                                  </div>
+                                )}
+                                {typeof step === 'object' && step.yield && (
+                                  <Badge variant="outline" className="mt-1 text-xs">
+                                    {step.yield} yield
+                                  </Badge>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      );
+    } catch (error) {
+      console.error('Error rendering retrosynthesis results:', error);
+      return (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            Unable to parse retrosynthesis data. Please try again.
+          </AlertDescription>
+        </Alert>
+      );
+    }
+  }
+
+  if (type === 'drug_interaction') {
+    if (typeof mainResult === 'string') {
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 mb-4">
+            <Badge className={getConfidenceColor(result.confidence)}>
+              {result.confidence}% Confidence
+            </Badge>
+            <span className="text-sm text-muted-foreground">Drug Interaction Analysis</span>
+          </div>
+          <div className="prose prose-sm max-w-none dark:prose-invert">
+            {mainResult.split('\n\n').map((paragraph: string, idx: number) => (
+              <p key={idx} className="text-sm leading-relaxed mb-3">
+                {paragraph}
+              </p>
+            ))}
+          </div>
+          {result.references && result.references.length > 0 && (
+            <Alert>
+              <Info className="h-4 w-4" />
+              <AlertDescription>
+                <div className="space-y-1">
+                  <div className="font-semibold text-sm">References:</div>
+                  <ul className="list-disc list-inside text-sm space-y-1">
+                    {result.references.map((ref: any, idx: number) => (
+                      <li key={idx}>{typeof ref === 'string' ? ref : ref.title || ref.name}</li>
+                    ))}
+                  </ul>
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
+          {result.warnings && result.warnings.length > 0 && (
+            <Alert variant="destructive">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>
+                <div className="space-y-1">
+                  <div className="font-semibold text-sm">Warnings:</div>
+                  <ul className="list-disc list-inside text-sm space-y-1">
+                    {result.warnings.map((warning: string, idx: number) => (
+                      <li key={idx}>{warning}</li>
+                    ))}
+                  </ul>
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
+        </div>
+      );
+    }
+
+    try {
+      const drugInteractionData = mainResult as DrugInteractionResult;
+      
+      if (!drugInteractionData.interactions || !Array.isArray(drugInteractionData.interactions)) {
+        return (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>
+              Unable to parse drug interaction data. Please try again.
+            </AlertDescription>
+          </Alert>
+        );
+      }
+
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 mb-4">
+            <Badge className={getConfidenceColor(result.confidence)}>
+              {result.confidence}% Confidence
+            </Badge>
+            <span className="text-sm text-muted-foreground">Drug Interactions</span>
+          </div>
+
+          <div className="space-y-3">
+            {drugInteractionData.interactions.map((interaction: Interaction, idx: number) => (
+              <Card key={idx} className={
+                interaction.severity === 'high' ? 'border-red-500 dark:border-red-400' :
+                interaction.severity === 'moderate' ? 'border-yellow-500 dark:border-yellow-400' :
+                'border-green-500 dark:border-green-400'
+              }>
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-base flex items-center gap-2">
+                      {interaction.severity === 'high' && <AlertTriangle className="h-4 w-4 text-red-500" />}
+                      {interaction.pathway}
+                    </CardTitle>
+                    <Badge variant={getSeverityVariant(interaction.severity)}>
+                      {interaction.severity.toUpperCase()}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {interaction.description && (
+                    <p className="text-sm leading-relaxed">{interaction.description}</p>
+                  )}
+                  <div>
+                    <div className="text-xs font-medium text-muted-foreground mb-1">
+                      Management:
+                    </div>
+                    <p className="text-sm">{interaction.management}</p>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          {drugInteractionData.monitoring && (
+            <Alert>
+              <Activity className="h-4 w-4" />
+              <AlertDescription>
+                <div className="space-y-1">
+                  <div className="font-semibold text-sm">Monitoring Recommendations:</div>
+                  <p className="text-sm">{drugInteractionData.monitoring}</p>
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
+        </div>
+      );
+    } catch (error) {
+      console.error('Error rendering drug interaction results:', error);
+      return (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            Unable to parse drug interaction data. Please try again.
+          </AlertDescription>
+        </Alert>
+      );
+    }
+  }
+
+  if (typeof mainResult === 'string') {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center gap-3 mb-4">
+          <Badge className={getConfidenceColor(result.confidence)}>
+            {result.confidence}% Confidence
+          </Badge>
+          <span className="text-sm text-muted-foreground">Analysis Results</span>
+        </div>
+        <div className="prose prose-sm max-w-none dark:prose-invert">
+          {mainResult.split('\n\n').map((paragraph: string, idx: number) => (
+            <p key={idx} className="text-sm leading-relaxed mb-3">
+              {paragraph}
+            </p>
+          ))}
+        </div>
+        {result.references && result.references.length > 0 && (
+          <Alert>
+            <Info className="h-4 w-4" />
+            <AlertDescription>
+              <div className="space-y-1">
+                <div className="font-semibold text-sm">References:</div>
+                <ul className="list-disc list-inside text-sm space-y-1">
+                  {result.references.map((ref: any, idx: number) => (
+                    <li key={idx}>{typeof ref === 'string' ? ref : ref.title || ref.name}</li>
+                  ))}
+                </ul>
+              </div>
+            </AlertDescription>
+          </Alert>
+        )}
+        {result.warnings && result.warnings.length > 0 && (
+          <Alert variant="destructive">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>
+              <div className="space-y-1">
+                <div className="font-semibold text-sm">Warnings:</div>
+                <ul className="list-disc list-inside text-sm space-y-1">
+                  {result.warnings.map((warning: string, idx: number) => (
+                    <li key={idx}>{warning}</li>
+                  ))}
+                </ul>
+              </div>
+            </AlertDescription>
+          </Alert>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3 mb-4">
+        <Badge className={getConfidenceColor(result.confidence)}>
+          {result.confidence}% Confidence
+        </Badge>
+      </div>
+      <div className="prose prose-sm max-w-none dark:prose-invert">
+        <pre className="whitespace-pre-wrap text-sm bg-muted p-4 rounded-lg overflow-x-auto">
+          {JSON.stringify(mainResult, null, 2)}
+        </pre>
+      </div>
+    </div>
+  );
+}
+
 export default function ProxySearch() {
   const [searchMode, setSearchMode] = useState('name');
   const [searchQuery, setSearchQuery] = useState('');
@@ -72,19 +839,16 @@ export default function ProxySearch() {
   const [aiResult, setAiResult] = useState<any>(null);
   const { toast } = useToast();
 
-  // Fetch provider status
   const { data: providers, isLoading: providersLoading } = useQuery({
     queryKey: ['/api/proxy/providers'],
-    refetchInterval: 60000, // Refresh every minute
+    refetchInterval: 60000,
   });
 
-  // Fetch cache statistics
-  const { data: cacheStats } = useQuery({
+  const { data: cacheStats } = useQuery<CacheStats>({
     queryKey: ['/api/proxy/cache/stats'],
-    refetchInterval: 30000, // Refresh every 30 seconds
+    refetchInterval: 30000,
   });
 
-  // Search mutation
   const searchMutation = useMutation({
     mutationFn: async ({ query, mode }: { query: string; mode: string }) => {
       setIsSearching(true);
@@ -117,7 +881,6 @@ export default function ProxySearch() {
     },
   });
 
-  // AI analysis mutation
   const aiAnalysisMutation = useMutation({
     mutationFn: async (molecule: ProxySearchResult) => {
       setAiProgress({ stage: 'Starting', progress: 0, message: 'Initializing AI analysis...' });
@@ -129,7 +892,7 @@ export default function ProxySearch() {
           smiles: molecule.smiles,
           name: molecule.name,
           formula: molecule.formula,
-          mass: molecule.mass,
+          mass: molecule.mass ? Number(molecule.mass) : undefined,
         },
         streamResponse: false,
       });
@@ -137,7 +900,16 @@ export default function ProxySearch() {
       return response;
     },
     onSuccess: (data) => {
-      setAiResult(data);
+      
+      // Extract only the AI result fields, removing success wrapper and progressHistory
+      const aiResultData = {
+        mainResult: data.mainResult,
+        confidence: data.confidence,
+        references: data.references,
+        warnings: data.warnings,
+      };
+      
+      setAiResult(aiResultData);
       setAiProgress({ stage: 'Complete', progress: 100, message: 'Analysis complete!' });
       
       toast({
@@ -202,7 +974,6 @@ export default function ProxySearch() {
 
   return (
     <div className="container mx-auto space-y-6 p-6">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">Molecular Search Engine</h1>
@@ -220,84 +991,6 @@ export default function ProxySearch() {
         </Button>
       </div>
 
-      {/* Provider Status */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Database className="h-5 w-5" />
-            Database Providers
-          </CardTitle>
-          <CardDescription>
-            Real-time status of external chemical databases
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {providersLoading ? (
-            <div className="flex items-center justify-center py-4">
-              <Loader2 className="h-6 w-6 animate-spin" />
-            </div>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {(providers as any)?.providers?.map((provider: ProxyProvider) => (
-                <Card key={provider.name} className="p-4" data-testid={`provider-card-${provider.name.toLowerCase()}`}>
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        {provider.status === 'connected' ? (
-                          <CheckCircle className="h-4 w-4 text-green-500" data-testid={`status-icon-${provider.name.toLowerCase()}`} />
-                        ) : provider.status === 'timeout' ? (
-                          <Clock className="h-4 w-4 text-yellow-500" data-testid={`status-icon-${provider.name.toLowerCase()}`} />
-                        ) : (
-                          <AlertCircle className="h-4 w-4 text-red-500" data-testid={`status-icon-${provider.name.toLowerCase()}`} />
-                        )}
-                        <div className="font-semibold text-sm">{provider.name.toUpperCase()}</div>
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {provider.responseTime}ms
-                      </div>
-                    </div>
-                    <div className="text-xl font-bold text-primary">
-                      {provider.compoundCount >= 1000000 
-                        ? `${(provider.compoundCount / 1000000).toFixed(1)}M` 
-                        : `${(provider.compoundCount / 1000).toFixed(0)}K`}
-                    </div>
-                    <div className="text-xs text-muted-foreground leading-tight">
-                      {provider.description}
-                    </div>
-                    <div className="flex items-center gap-1 text-xs">
-                      {provider.status === 'connected' && (
-                        <span className="text-green-600 dark:text-green-400">● Connected</span>
-                      )}
-                      {provider.status === 'timeout' && (
-                        <span className="text-yellow-600 dark:text-yellow-400">● Slow Response</span>
-                      )}
-                      {provider.status === 'disconnected' && (
-                        <span className="text-red-600 dark:text-red-400">● Disconnected</span>
-                      )}
-                    </div>
-                  </div>
-                </Card>
-              ))}
-            </div>
-          )}
-          
-          {/* Cache Statistics */}
-          {cacheStats && (
-            <div className="mt-4 rounded-lg bg-muted p-3">
-              <div className="flex items-center justify-between text-sm">
-                <span>Cache Performance</span>
-                <div className="flex gap-4">
-                  <span>Entries: {(cacheStats as any).entries}</span>
-                  <span>Hit Rate: {(cacheStats as any).hitRate}%</span>
-                  <span>Memory: {(cacheStats as any).memoryUsage}</span>
-                </div>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Search Interface */}
       <Card>
         <CardHeader>
           <CardTitle>Search Molecules</CardTitle>
@@ -329,7 +1022,6 @@ export default function ProxySearch() {
         </CardContent>
       </Card>
 
-      {/* Results with AI Analysis */}
       {searchResults.length > 0 && (
         <Card>
           <CardHeader>
@@ -411,8 +1103,8 @@ export default function ProxySearch() {
                       <h3 className="mb-2 font-semibold">Selected Molecule</h3>
                       <div className="grid gap-2 text-sm">
                         <div>Name: {selectedMolecule.name || 'Unknown'}</div>
-                        <div>Formula: {selectedMolecule.formula || 'Unknown'}</div>
-                        <div>SMILES: {selectedMolecule.smiles || 'Unknown'}</div>
+                        <div className="font-mono">Formula: {selectedMolecule.formula || 'Unknown'}</div>
+                        <div className="font-mono">SMILES: {selectedMolecule.smiles || 'Unknown'}</div>
                       </div>
                     </div>
                     
@@ -503,26 +1195,28 @@ export default function ProxySearch() {
                     {aiResult && (
                       <Card>
                         <CardHeader>
-                          <CardTitle className="flex items-center justify-between">
-                            AI Analysis Result
-                            <Badge>{aiResult.confidence}% confidence</Badge>
-                          </CardTitle>
+                          <CardTitle className="text-lg">AI Analysis Result</CardTitle>
+                          <CardDescription>
+                            {aiAnalysisType.charAt(0).toUpperCase() + aiAnalysisType.slice(1).replace('_', ' ')} Analysis
+                          </CardDescription>
                         </CardHeader>
-                        <CardContent className="space-y-4">
-                          <div className="whitespace-pre-wrap rounded-lg bg-muted p-4 text-sm">
-                            {typeof aiResult.mainResult === 'string' 
-                              ? aiResult.mainResult 
-                              : JSON.stringify(aiResult.mainResult, null, 2)}
-                          </div>
+                        <CardContent className="space-y-6">
+                          <AIResultDisplay result={aiResult} type={aiAnalysisType} />
                           
                           {aiResult.references && aiResult.references.length > 0 && (
-                            <div>
-                              <h4 className="mb-2 text-sm font-semibold">References</h4>
-                              <ul className="space-y-1 text-sm">
+                            <div className="border-t pt-4">
+                              <h4 className="mb-3 text-sm font-semibold flex items-center gap-2">
+                                <Database className="h-4 w-4" />
+                                References
+                              </h4>
+                              <ul className="space-y-2">
                                 {aiResult.references.map((ref: any, idx: number) => (
-                                  <li key={idx}>
-                                    • {ref.title} {ref.year && `(${ref.year})`}
-                                    {ref.doi && ` DOI: ${ref.doi}`}
+                                  <li key={idx} className="text-sm pl-4 border-l-2 border-muted">
+                                    <div className="font-medium">{ref.title}</div>
+                                    <div className="text-xs text-muted-foreground mt-1">
+                                      {ref.year && `${ref.year}`}
+                                      {ref.doi && ` • DOI: ${ref.doi}`}
+                                    </div>
                                   </li>
                                 ))}
                               </ul>
@@ -530,10 +1224,15 @@ export default function ProxySearch() {
                           )}
                           
                           {aiResult.warnings && aiResult.warnings.length > 0 && (
-                            <Alert>
+                            <Alert variant="destructive">
                               <AlertCircle className="h-4 w-4" />
                               <AlertDescription>
-                                {aiResult.warnings.join(', ')}
+                                <div className="font-semibold text-sm mb-1">Warnings:</div>
+                                <ul className="list-disc list-inside text-sm space-y-1">
+                                  {aiResult.warnings.map((warning: string, idx: number) => (
+                                    <li key={idx}>{warning}</li>
+                                  ))}
+                                </ul>
                               </AlertDescription>
                             </Alert>
                           )}
@@ -555,7 +1254,6 @@ export default function ProxySearch() {
         </Card>
       )}
 
-      {/* Empty State */}
       {!isSearching && searchResults.length === 0 && searchQuery && (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
@@ -567,6 +1265,81 @@ export default function ProxySearch() {
           </CardContent>
         </Card>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Database className="h-5 w-5" />
+            Database Providers
+          </CardTitle>
+          <CardDescription>
+            Real-time status of external chemical databases
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {providersLoading ? (
+            <div className="flex items-center justify-center py-4">
+              <Loader2 className="h-6 w-6 animate-spin" />
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {(providers as any)?.providers?.map((provider: ProxyProvider) => (
+                <Card key={provider.name} className="p-4" data-testid={`provider-card-${provider.name.toLowerCase()}`}>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        {provider.status === 'connected' ? (
+                          <CheckCircle className="h-4 w-4 text-green-500" data-testid={`status-icon-${provider.name.toLowerCase()}`} />
+                        ) : provider.status === 'timeout' ? (
+                          <Clock className="h-4 w-4 text-yellow-500" data-testid={`status-icon-${provider.name.toLowerCase()}`} />
+                        ) : (
+                          <AlertCircle className="h-4 w-4 text-red-500" data-testid={`status-icon-${provider.name.toLowerCase()}`} />
+                        )}
+                        <div className="font-semibold text-sm">{provider.name.toUpperCase()}</div>
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {provider.responseTime}ms
+                      </div>
+                    </div>
+                    <div className="text-xl font-bold text-primary">
+                      {provider.compoundCount >= 1000000 
+                        ? `${(provider.compoundCount / 1000000).toFixed(1)}M` 
+                        : `${(provider.compoundCount / 1000).toFixed(0)}K`}
+                    </div>
+                    <div className="text-xs text-muted-foreground leading-tight">
+                      {provider.description}
+                    </div>
+                    <div className="flex items-center gap-1 text-xs">
+                      {provider.status === 'connected' && (
+                        <span className="text-green-600 dark:text-green-400">● Connected</span>
+                      )}
+                      {provider.status === 'timeout' && (
+                        <span className="text-yellow-600 dark:text-yellow-400">● Slow Response</span>
+                      )}
+                      {provider.status === 'disconnected' && (
+                        <span className="text-red-600 dark:text-red-400">● Disconnected</span>
+                      )}
+                    </div>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+          
+          {cacheStats && (
+            <div className="mt-4 rounded-lg bg-muted p-3">
+              <div className="flex items-center justify-between text-sm">
+                <span>Cache Performance</span>
+                <div className="flex gap-4">
+                  <span>Entries: {cacheStats.entries || 0}</span>
+                  <span>Hit Rate: {cacheStats.hitRate || 0}%</span>
+                  <span>Memory: {cacheStats.memoryUsage || 'N/A'}</span>
+                </div>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
